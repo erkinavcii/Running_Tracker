@@ -51,9 +51,11 @@ class RawGnssPlugin : FlutterPlugin, EventChannel.StreamHandler {
     private fun start(events: EventChannel.EventSink) {
         stop()
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        // Report a disabled GPS but still register: the listener stays
+        // attached to the provider and fixes start flowing as soon as the
+        // user turns location on, without restarting the run.
         if (!lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
             events.error("GPS_DISABLED", "GPS provider is disabled", null)
-            return
         }
         val l = object : LocationListener {
             override fun onLocationChanged(location: Location) {

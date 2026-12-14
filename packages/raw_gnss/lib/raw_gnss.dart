@@ -64,6 +64,7 @@ class RawGnss {
 
   /// Fixes from the hardware GPS provider. Listening starts the receiver,
   /// cancelling stops it. Errors: GPS_DISABLED, PERMISSION_DENIED.
+  /// GPS_DISABLED does not end the stream: fixes resume once GPS is on.
   /// Each call opens its own native listener, so share one subscription.
   static Stream<GnssFix> fixes() => _channel
       .receiveBroadcastStream()
