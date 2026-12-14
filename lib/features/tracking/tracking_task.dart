@@ -42,6 +42,15 @@ class TrackingTaskHandler extends TaskHandler {
   bool _turkish = false;
   bool _finishing = false;
   TrackingStatus? _shownStatus;
+  bool? _shownAuto;
+  bool? _shownGpsLost;
+  String? _shownBody;
+  int _shownAtMs = 0;
+
+  /// The notification is rebuilt at most this often while only the
+  /// numbers change; status, auto-pause and GPS changes show at once.
+  /// Saves a system call and a redraw every second on long runs.
+  static const _notifyEveryMs = 5000;
   VoiceCues? _cues;
   FlutterTts? _tts;
 
@@ -190,17 +199,27 @@ class TrackingTaskHandler extends TaskHandler {
     FlutterForegroundTask.sendDataToMain(snap.toMap());
     _cues?.update(snap).forEach(_say);
 
+    final title = snap.notificationTitle(miles: _miles, turkish: _turkish);
+    final text = snap.notificationText(miles: _miles, turkish: _turkish);
+    final now = _nowMs();
     final statusChanged = _shownStatus != snap.status;
+    final stateChanged =
+        statusChanged ||
+        _shownAuto != snap.autoPaused ||
+        _shownGpsLost != snap.gpsLost;
+    if (!stateChanged) {
+      // Nothing new (e.g. paused), or too soon after the last update.
+      if ('$title\n$text' == _shownBody) return;
+      if (now - _shownAtMs < _notifyEveryMs) return;
+    }
     _shownStatus = snap.status;
+    _shownAuto = snap.autoPaused;
+    _shownGpsLost = snap.gpsLost;
+    _shownBody = '$title\n$text';
+    _shownAtMs = now;
     FlutterForegroundTask.updateService(
-      notificationTitle: snap.notificationTitle(
-        miles: _miles,
-        turkish: _turkish,
-      ),
-      notificationText: snap.notificationText(
-        miles: _miles,
-        turkish: _turkish,
-      ),
+      notificationTitle: title,
+      notificationText: text,
       // Buttons only change with the status. "Finish" is offered only
       // while paused so a phone in a pocket can't end the run by accident.
       notificationButtons:
