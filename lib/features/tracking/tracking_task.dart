@@ -7,6 +7,7 @@ import 'package:raw_gnss/raw_gnss.dart';
 import '../../core/l10n.dart';
 import '../../data/database.dart';
 import '../../data/run_repository.dart';
+import 'fix_clock.dart';
 import 'tracking_engine.dart';
 import 'voice_cues.dart';
 
@@ -43,6 +44,8 @@ class TrackingTaskHandler extends TaskHandler {
   TrackingStatus? _shownStatus;
   VoiceCues? _cues;
   FlutterTts? _tts;
+
+  final _fixClock = FixClock();
 
   int _nowMs() => DateTime.now().difference(_startedAt).inMilliseconds;
 
@@ -96,7 +99,10 @@ class TrackingTaskHandler extends TaskHandler {
 
     _gps = RawGnss.fixes().listen(
       (f) => _engine?.addFix(
-        nowMs: _nowMs(),
+        nowMs: _fixClock.runMs(
+          arrivalMs: _nowMs(),
+          fixElapsedNanos: f.elapsedRealtimeNanos,
+        ),
         lat: f.latitude,
         lon: f.longitude,
         speedMps: f.speed,

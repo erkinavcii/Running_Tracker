@@ -17,6 +17,9 @@ class GnssFix {
   final double speedAccuracy; // m/s, 0 = unknown
   final bool isMocked;
 
+  /// SystemClock.elapsedRealtimeNanos of the fix (monotonic), 0 = unknown.
+  final int elapsedRealtimeNanos;
+
   const GnssFix({
     required this.latitude,
     required this.longitude,
@@ -30,6 +33,7 @@ class GnssFix {
     required this.speed,
     required this.speedAccuracy,
     required this.isMocked,
+    this.elapsedRealtimeNanos = 0,
   });
 
   factory GnssFix.fromMap(Map m) {
@@ -50,6 +54,7 @@ class GnssFix {
       speed: d('speed'),
       speedAccuracy: d('speedAccuracy'),
       isMocked: m['isMocked'] == true,
+      elapsedRealtimeNanos: (m['elapsedRealtimeNanos'] as num?)?.toInt() ?? 0,
     );
   }
 }
