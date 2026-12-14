@@ -156,6 +156,7 @@ class TrackingEngine {
   static const double autoResumeAboveMps = 0.9;
   static const int autoResumeAfterMs = 1800;
   static const double autoResumeDistanceM = 15.0;
+  static const int maxMoveBuf = 300; // ~5 min of 1 Hz fixes
 
   TrackingStatus _status = TrackingStatus.running;
   bool _autoPaused = false;
@@ -172,7 +173,8 @@ class TrackingEngine {
   int _fixCount = 0;
   int? _slowSinceMs;
   EnginePoint? _autoPauseAnchor;
-  final List<EnginePoint> _resumeBuf = []; // fast fixes while auto-paused
+  final List<EnginePoint> _resumeBuf = []; // walking-pace fixes, auto-paused
+  final List<EnginePoint> _moveBuf = []; // moving fixes, auto-paused
   final _window = Queue<EnginePoint>();
   final List<EnginePoint> _pending = []; // not yet persisted
 
@@ -260,50 +262,62 @@ class TrackingEngine {
   }
 
   bool _watchForResume(EnginePoint p, int nowMs) {
+    // Two buffers while auto-paused:
+    // - _resumeBuf: the current streak of fixes at walking pace or faster.
+    // - _moveBuf: the current streak of fixes above the stop threshold
+    //   (slow walking counts), used by the displacement fallback.
+    if (p.speedMps >= autoResumeAboveMps) {
+      _resumeBuf.add(p);
+    } else {
+      _resumeBuf.clear();
+    }
+    if (p.speedMps >= autoPauseBelowMps) {
+      _moveBuf.add(p);
+      if (_moveBuf.length > maxMoveBuf) _moveBuf.removeAt(0);
+    } else {
+      _moveBuf.clear();
+    }
+
+    // Displacement fallback: slow walking (between autoPauseBelowMps and
+    // autoResumeAboveMps) that took the user well away from where the
+    // pause started. Two moving fixes in a row are required so a single
+    // GPS jump with a speed spike can't resume a standing runner.
     final anchor = _autoPauseAnchor;
     final movedFar =
         anchor != null &&
-        p.speedMps >= autoPauseBelowMps &&
+        _moveBuf.length >= 2 &&
         haversineM(anchor.lat, anchor.lon, p.lat, p.lon) >=
             autoResumeDistanceM;
-
-    if (p.speedMps >= autoResumeAboveMps) {
-      _resumeBuf.add(p);
-      final since = _resumeBuf.first.tMs;
-      if (nowMs - since >= autoResumeAfterMs || movedFar) {
-        _resumeFromBuffer(nowMs);
-        return true;
-      }
-      return false;
+    if (movedFar) {
+      _resumeWith(_moveBuf, nowMs);
+      return true;
     }
 
-    _resumeBuf.clear();
-    if (movedFar) {
-      // Slow walking (between autoPauseBelowMps and autoResumeAboveMps)
-      // moved well away from the pause anchor: resume at this point.
-      _status = TrackingStatus.running;
-      _autoPaused = false;
-      _autoPauseAnchor = null;
-      _segment++;
-      _accept(p.withSegment(_segment));
+    if (_resumeBuf.isNotEmpty &&
+        nowMs - _resumeBuf.first.tMs >= autoResumeAfterMs) {
+      _resumeWith(_resumeBuf, nowMs);
       return true;
     }
     return false;
   }
 
-  void _resumeFromBuffer(int nowMs) {
-    // Moving again: the run restarts where the speed first picked up, so
-    // those seconds and metres are not lost.
-    final since = _resumeBuf.first.tMs;
+  /// Moving again: the run restarts at the first fix of [buf], so the
+  /// seconds and metres since the movement started are not lost (with the
+  /// displacement fallback that is the whole slow walk away from the
+  /// anchor, at least [autoResumeDistanceM]).
+  void _resumeWith(List<EnginePoint> buf, int nowMs) {
+    final pts = List.of(buf);
+    final since = pts.first.tMs;
     _status = TrackingStatus.running;
     _autoPaused = false;
     _autoPauseAnchor = null;
     _segment++;
-    _movingMs += nowMs - since;
-    for (final b in _resumeBuf) {
+    _movingMs += math.max(0, nowMs - since);
+    for (final b in pts) {
       _accept(b.withSegment(_segment));
     }
     _resumeBuf.clear();
+    _moveBuf.clear();
   }
 
   void _accept(EnginePoint p) {
@@ -339,6 +353,7 @@ class TrackingEngine {
     _slowSinceMs = null;
     _autoPauseAnchor = _last;
     _resumeBuf.clear();
+    _moveBuf.clear();
     _window.clear();
   }
 
@@ -350,6 +365,7 @@ class TrackingEngine {
     _autoPaused = false;
     _autoPauseAnchor = null;
     _resumeBuf.clear();
+    _moveBuf.clear();
     if (_status != TrackingStatus.running) return;
     _status = TrackingStatus.paused;
     _slowSinceMs = null;
@@ -363,6 +379,7 @@ class TrackingEngine {
     _autoPaused = false;
     _autoPauseAnchor = null;
     _resumeBuf.clear();
+    _moveBuf.clear();
     _segment++; // the route breaks here; no distance across the pause
   }
 

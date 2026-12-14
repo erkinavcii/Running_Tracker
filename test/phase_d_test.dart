@@ -192,6 +192,39 @@ void main() {
       expect(e.status, TrackingStatus.running);
       expect(e.autoPaused, isFalse);
     });
+
+    test('slow-walk resume keeps the metres and seconds walked before it', () {
+      final e = TrackingEngine(
+        runId: 1,
+        startedAt: DateTime(2026),
+        autoPause: true,
+      );
+      var t = run(e, 0, secs(10, 1.2));
+      t = run(e, t, secs(8, 0.0));
+      expect(e.status, TrackingStatus.paused);
+      final before = e.snapshot(t);
+
+      // 30 s of slow walking at 0.7 m/s, continuing straight on from the
+      // pause point. Resume fires once ~15 m are covered (around 22 s in);
+      // the whole walk must still be counted, not just the part after it.
+      var lat = 41.0 + 10000 / 1e9; // where the standing fixes were
+      for (var i = 0; i < 30; i++) {
+        lat += 0.7 / 111195;
+        e.addFix(
+          nowMs: t,
+          lat: lat,
+          lon: 29,
+          speedMps: 0.7,
+          accuracyM: 4,
+          speedAccMps: 0.3,
+        );
+        t += 1000;
+      }
+      expect(e.status, TrackingStatus.running);
+      final after = e.snapshot(t - 1000);
+      expect(after.distanceM - before.distanceM, closeTo(29 * 0.7, 1.5));
+      expect(after.movingMs - before.movingMs, inInclusiveRange(28000, 30000));
+    });
   });
 
   group('elevation', () {
