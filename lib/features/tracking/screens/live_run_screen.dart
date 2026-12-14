@@ -147,6 +147,9 @@ class _LiveRunScreenState extends ConsumerState<LiveRunScreen> {
           ),
         );
         Navigator.pop(context);
+      } else if (next.serviceLost) {
+        // The app shell offers to continue, save or discard the run.
+        if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.pop(context);
       }
     });
 

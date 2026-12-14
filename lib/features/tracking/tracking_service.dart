@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,11 +56,13 @@ class TrackingState {
   final TrackingSnapshot? snapshot; // null while not running
   final int? finishedRunId; // set once when a run was saved
   final bool finishedEmpty; // finished without any GPS fix
+  final bool serviceLost; // set once when the service died mid-run
 
   const TrackingState({
     this.snapshot,
     this.finishedRunId,
     this.finishedEmpty = false,
+    this.serviceLost = false,
   });
 
   bool get isActive => snapshot != null;
@@ -72,9 +76,44 @@ class TrackingController extends Notifier<TrackingState> {
   @override
   TrackingState build() {
     FlutterForegroundTask.addTaskDataCallback(_onData);
-    ref.onDispose(() => FlutterForegroundTask.removeTaskDataCallback(_onData));
+    ref.onDispose(() {
+      FlutterForegroundTask.removeTaskDataCallback(_onData);
+      _stopWatchdog();
+    });
     _attachIfRunning();
     return const TrackingState();
+  }
+
+  // The service sends a snapshot every second. If they stop and the
+  // service is gone (killed by the system, crash), the screen would keep
+  // showing the last numbers and buttons that reach nothing.
+  static const _watchEvery = Duration(seconds: 5);
+  static const _silentFor = Duration(seconds: 6);
+  Timer? _watchdog;
+  DateTime _lastData = DateTime.now();
+
+  void _startWatchdog() =>
+      _watchdog ??= Timer.periodic(_watchEvery, (_) => _checkAlive());
+
+  void _stopWatchdog() {
+    _watchdog?.cancel();
+    _watchdog = null;
+  }
+
+  Future<void> _checkAlive() async {
+    if (!state.isActive) {
+      _stopWatchdog();
+      return;
+    }
+    if (DateTime.now().difference(_lastData) < _silentFor) return;
+    if (await isTrackingServiceRunning()) {
+      // Alive but quiet (e.g. the phone was asleep): ask for a fresh one.
+      FlutterForegroundTask.sendDataToTask(TrackingCmd.snapshot);
+      return;
+    }
+    if (!state.isActive) return;
+    _stopWatchdog();
+    state = const TrackingState(serviceLost: true);
   }
 
   /// After an app restart, reconnect to a run that is still going.
@@ -88,11 +127,14 @@ class TrackingController extends Notifier<TrackingState> {
     if (data is! Map) return;
     switch (data['type']) {
       case 'snapshot':
+        _lastData = DateTime.now();
+        _startWatchdog();
         state = TrackingState(snapshot: TrackingSnapshot.fromMap(data));
       case 'finished':
         final id = (data['runId'] as num?)?.toInt();
         // The service wrote through its own connection.
         ref.read(runRepositoryProvider).notifyExternalChanges();
+        _stopWatchdog();
         state = TrackingState(finishedRunId: id, finishedEmpty: id == null);
     }
   }
@@ -161,4 +203,7 @@ class TrackingController extends Notifier<TrackingState> {
 
   /// Clears the one-shot "finished" result after the UI handled it.
   void acknowledgeFinished() => state = const TrackingState();
+
+  /// Clears the one-shot "service lost" flag after the UI handled it.
+  void acknowledgeServiceLost() => state = const TrackingState();
 }

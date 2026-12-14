@@ -122,6 +122,16 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    // The service died mid-run: offer the same recovery as after a reboot.
+    // A microtask, so the live screen sees the flag and closes first.
+    ref.listen(trackingProvider, (_, next) {
+      if (!next.serviceLost) return;
+      Future.microtask(() {
+        if (!mounted) return;
+        ref.read(trackingProvider.notifier).acknowledgeServiceLost();
+        _checkUnfinished();
+      });
+    });
     final c = AppColors.of(context);
     return Scaffold(
       body: IndexedStack(index: _index, children: _pages),
