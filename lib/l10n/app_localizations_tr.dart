@@ -405,7 +405,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get pausedCaps => 'DURAKLATILDI';
 
   @override
-  String get resumesWhenRunning => 'Koşmaya başlayınca devam eder';
+  String get resumesWhenRunning => 'Hareket etmeye başlayınca devam eder';
 
   @override
   String liveFooter(String elapsed, int climb, int fixes) {

@@ -173,7 +173,7 @@
   "startRun": "START RUN",
   "autoPausedCaps": "AUTO-PAUSED",
   "pausedCaps": "PAUSED",
-  "resumesWhenRunning": "Resumes when you start running",
+  "resumesWhenRunning": "Resumes when you start moving",
   "liveFooter": "Elapsed {elapsed} · Climb {climb} m · {fixes} GPS fixes · swipe left for the map",
   "@liveFooter": {
     "placeholders": {

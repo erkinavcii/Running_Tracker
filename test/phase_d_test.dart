@@ -100,6 +100,98 @@ void main() {
       run(e, t, secs(10, 3));
       expect(e.status, TrackingStatus.paused);
     });
+
+    test('walking slowdown from Run #2 does not falsely auto-pause', () {
+      final e = TrackingEngine(
+        runId: 1,
+        startedAt: DateTime(2026),
+        autoPause: true,
+      );
+      var t = run(e, 0, secs(10, 1.14));
+      t = run(e, t, [0.74, 0.72, 0.48, 0.68, 0.69, 0.77]);
+      t = run(e, t, secs(10, 1.14));
+      expect(e.status, TrackingStatus.running);
+      expect(e.autoPaused, isFalse);
+    });
+
+    test('walking resumes cleanly after stop even with 1 Hz jitter', () {
+      final e = TrackingEngine(
+        runId: 1,
+        startedAt: DateTime(2026),
+        autoPause: true,
+      );
+      var t = run(e, 0, secs(10, 1.2));
+      t = run(e, t, secs(8, 0.1));
+      expect(e.status, TrackingStatus.paused);
+      expect(e.autoPaused, isTrue);
+
+      var lat = 41.001;
+      for (var i = 0; i < 3; i++) {
+        e.addFix(
+          nowMs: t + i * 950,
+          lat: lat,
+          lon: 29,
+          speedMps: 1.1,
+          accuracyM: 4,
+          speedAccMps: 0.3,
+        );
+        lat += 1.1 / 111195;
+      }
+      expect(e.status, TrackingStatus.running);
+      expect(e.autoPaused, isFalse);
+      expect(e.segment, 1);
+    });
+
+    test('slow walking resumes via displacement fallback, stationary drift does not', () {
+      final e = TrackingEngine(
+        runId: 1,
+        startedAt: DateTime(2026),
+        autoPause: true,
+      );
+      var t = run(e, 0, secs(10, 1.2));
+      var lat = 41.0 + t / 1e9;
+      for (var i = 0; i < 8; i++) {
+        e.addFix(
+          nowMs: t,
+          lat: lat,
+          lon: 29,
+          speedMps: 0.0,
+          accuracyM: 4,
+          speedAccMps: 0.3,
+        );
+        t += 1000;
+      }
+      expect(e.status, TrackingStatus.paused);
+      expect(e.autoPaused, isTrue);
+
+      // Stationary GPS jump (+25 m) with low speed should stay paused.
+      e.addFix(
+        nowMs: t,
+        lat: lat + 25 / 111195,
+        lon: 29,
+        speedMps: 0.2,
+        accuracyM: 4,
+        speedAccMps: 0.3,
+      );
+      expect(e.status, TrackingStatus.paused);
+      t += 1000;
+
+      // Slow walking (0.7 m/s) moving >= 15 m from the pause anchor resumes.
+      for (var i = 0; i < 25; i++) {
+        lat += 0.7 / 111195;
+        e.addFix(
+          nowMs: t,
+          lat: lat,
+          lon: 29,
+          speedMps: 0.7,
+          accuracyM: 4,
+          speedAccMps: 0.3,
+        );
+        t += 1000;
+      }
+      expect(e.status, TrackingStatus.running);
+      expect(e.autoPaused, isFalse);
+    });
   });
 
   group('elevation', () {

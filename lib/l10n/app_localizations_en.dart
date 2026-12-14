@@ -413,7 +413,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pausedCaps => 'PAUSED';
 
   @override
-  String get resumesWhenRunning => 'Resumes when you start running';
+  String get resumesWhenRunning => 'Resumes when you start moving';
 
   @override
   String liveFooter(String elapsed, int climb, int fixes) {

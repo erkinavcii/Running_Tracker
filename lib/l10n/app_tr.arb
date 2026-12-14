@@ -124,7 +124,7 @@
   "startRun": "KOŞUYU BAŞLAT",
   "autoPausedCaps": "OTOMATİK DURAKLATILDI",
   "pausedCaps": "DURAKLATILDI",
-  "resumesWhenRunning": "Koşmaya başlayınca devam eder",
+  "resumesWhenRunning": "Hareket etmeye başlayınca devam eder",
   "liveFooter": "Geçen {elapsed} · Tırmanış {climb} m · {fixes} GPS konumu · harita için sola kaydır",
   "resumeCaps": "DEVAM",
   "holdToFinish": "BİTİRMEK İÇİN BASILI TUT",

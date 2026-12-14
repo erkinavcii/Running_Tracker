@@ -147,12 +147,15 @@ class TrackingEngine {
   static const int gpsLostAfterMs = 10000;
   static const int speedWindowMs = 15000;
 
-  // Auto-pause hysteresis: stop below 0.8 m/s for 5 s, go again above
-  // 1.5 m/s for 2 s, so waiting at a crossing doesn't flicker.
-  static const double autoPauseBelowMps = 0.8;
+  // Auto-pause hysteresis: stop below 0.5 m/s (1.8 km/h) for 5 s; resume
+  // above 0.9 m/s (3.2 km/h) for ~2 s (1.8 s tolerates 1 Hz GPS jitter),
+  // or if the user moves >= 15 m from the pause anchor while moving
+  // (>= 0.5 m/s), so slow walking can never stay stuck paused.
+  static const double autoPauseBelowMps = 0.5;
   static const int autoPauseAfterMs = 5000;
-  static const double autoResumeAboveMps = 1.5;
-  static const int autoResumeAfterMs = 2000;
+  static const double autoResumeAboveMps = 0.9;
+  static const int autoResumeAfterMs = 1800;
+  static const double autoResumeDistanceM = 15.0;
 
   TrackingStatus _status = TrackingStatus.running;
   bool _autoPaused = false;
@@ -168,6 +171,7 @@ class TrackingEngine {
   double? _lastAccuracy;
   int _fixCount = 0;
   int? _slowSinceMs;
+  EnginePoint? _autoPauseAnchor;
   final List<EnginePoint> _resumeBuf = []; // fast fixes while auto-paused
   final _window = Queue<EnginePoint>();
   final List<EnginePoint> _pending = []; // not yet persisted
@@ -256,25 +260,50 @@ class TrackingEngine {
   }
 
   bool _watchForResume(EnginePoint p, int nowMs) {
-    if (p.speedMps < autoResumeAboveMps) {
-      _resumeBuf.clear();
+    final anchor = _autoPauseAnchor;
+    final movedFar =
+        anchor != null &&
+        p.speedMps >= autoPauseBelowMps &&
+        haversineM(anchor.lat, anchor.lon, p.lat, p.lon) >=
+            autoResumeDistanceM;
+
+    if (p.speedMps >= autoResumeAboveMps) {
+      _resumeBuf.add(p);
+      final since = _resumeBuf.first.tMs;
+      if (nowMs - since >= autoResumeAfterMs || movedFar) {
+        _resumeFromBuffer(nowMs);
+        return true;
+      }
       return false;
     }
-    _resumeBuf.add(p);
-    final since = _resumeBuf.first.tMs;
-    if (nowMs - since < autoResumeAfterMs) return false;
 
+    _resumeBuf.clear();
+    if (movedFar) {
+      // Slow walking (between autoPauseBelowMps and autoResumeAboveMps)
+      // moved well away from the pause anchor: resume at this point.
+      _status = TrackingStatus.running;
+      _autoPaused = false;
+      _autoPauseAnchor = null;
+      _segment++;
+      _accept(p.withSegment(_segment));
+      return true;
+    }
+    return false;
+  }
+
+  void _resumeFromBuffer(int nowMs) {
     // Moving again: the run restarts where the speed first picked up, so
     // those seconds and metres are not lost.
+    final since = _resumeBuf.first.tMs;
     _status = TrackingStatus.running;
     _autoPaused = false;
+    _autoPauseAnchor = null;
     _segment++;
     _movingMs += nowMs - since;
     for (final b in _resumeBuf) {
       _accept(b.withSegment(_segment));
     }
     _resumeBuf.clear();
-    return true;
   }
 
   void _accept(EnginePoint p) {
@@ -308,6 +337,7 @@ class TrackingEngine {
     _status = TrackingStatus.paused;
     _autoPaused = true;
     _slowSinceMs = null;
+    _autoPauseAnchor = _last;
     _resumeBuf.clear();
     _window.clear();
   }
@@ -318,6 +348,7 @@ class TrackingEngine {
     // A manual pause also turns an auto-pause into a manual one, so it
     // won't resume by itself.
     _autoPaused = false;
+    _autoPauseAnchor = null;
     _resumeBuf.clear();
     if (_status != TrackingStatus.running) return;
     _status = TrackingStatus.paused;
@@ -330,6 +361,7 @@ class TrackingEngine {
     if (_status != TrackingStatus.paused) return;
     _status = TrackingStatus.running;
     _autoPaused = false;
+    _autoPauseAnchor = null;
     _resumeBuf.clear();
     _segment++; // the route breaks here; no distance across the pause
   }
@@ -338,6 +370,7 @@ class TrackingEngine {
     tick(nowMs);
     _status = TrackingStatus.finished;
     _autoPaused = false;
+    _autoPauseAnchor = null;
   }
 
   /// Points accepted since the last call (for batched DB writes).

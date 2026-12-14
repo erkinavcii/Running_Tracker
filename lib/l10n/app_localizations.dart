@@ -845,7 +845,7 @@ abstract class AppLocalizations {
   /// No description provided for @resumesWhenRunning.
   ///
   /// In en, this message translates to:
-  /// **'Resumes when you start running'**
+  /// **'Resumes when you start moving'**
   String get resumesWhenRunning;
 
   /// No description provided for @liveFooter.
