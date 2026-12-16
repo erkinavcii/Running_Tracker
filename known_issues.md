@@ -91,3 +91,42 @@ seq=298 t=298529ms (298.53s) spd=0.770m/s (2.77km/h) acc=4.00m seg=0
    - `runs.id = 2` yavaşlama dizisinin (`[0.74, 0.72, 0.48, 0.68, 0.69, 0.77]`) yanlışlıkla duraklatmadığı,
    - 1 Hz jitter (`950 ms` aralık) ile `1.1 m/s` yürüyüşte 3 noktada devam ettiği,
    - Durağan GPS sıçramasının devam ettirmediği, ancak `0.7 m/s` yavaş yürüyüşle `>= 15 m` uzaklaşıldığında devam ettiği doğrulandı.
+
+---
+
+## Issue #2: Release Sürümünde `INTERNET` İzni Yok (Harita Yüklenmeyebilir)
+
+- **Tarih:** 2026-12-16
+- **Etkilenen Sürüm:** `1.0.1+2`
+- **Durum:** Açık — yayından önce düzeltilecek
+
+`android.permission.INTERNET` yalnızca `android/app/src/debug/AndroidManifest.xml` ve
+`android/app/src/profile/AndroidManifest.xml` içinde var; `android/app/src/main/AndroidManifest.xml`
+içinde yok. Debug ve profile derlemelerinde harita çalışır, ama release derlemesinde
+`flutter_map` OpenStreetMap karolarını (`tile.openstreetmap.org`) indiremez ve rota haritası boş
+kalabilir. Ölçüm (GPS, sprint, koşu) internetsiz çalıştığı için başka bir şey etkilenmez.
+
+**Yapılacak:** `main/AndroidManifest.xml`'e `<uses-permission android:name="android.permission.INTERNET"/>`
+eklemek ve release APK/AAB ile haritayı cihazda denemek.
+
+Gizlilik metni (project-configs `SprintTracker/privacy.html`, Bölüm 6) `INTERNET` iznini harita
+için zaten listeliyor.
+
+---
+
+## Issue #3: Paket Adı Hâlâ `com.example.sprint_tracker`
+
+- **Tarih:** 2026-12-16
+- **Etkilenen Sürüm:** `1.0.1+2`
+- **Durum:** Açık — yayından önce düzeltilecek
+
+`android/app/build.gradle.kts` içinde `namespace` ve `applicationId` `com.example.sprint_tracker`.
+Google Play `com.example` ile başlayan paket adlarını kabul etmez. Aynı ad
+`lib/features/map/route_map.dart` içindeki `_userAgentPackage` olarak OpenStreetMap karo
+isteklerinde de gönderiliyor; OpenStreetMap'in karo kullanım kuralları uygulamayı tanıtan
+gerçek bir User-Agent istiyor.
+
+**Yapılacak:** kalıcı bir paket adı seçmek, `namespace`, `applicationId`, Kotlin paket klasörü
+(`MainActivity`) ve `_userAgentPackage`'ı birlikte değiştirmek. Paket adı değişince cihazdaki eski
+kurulum ayrı bir uygulama sayılır; eski koşular yeni pakete taşınmaz. Play'e ilk yüklemeden sonra
+paket adı bir daha değiştirilemez.
