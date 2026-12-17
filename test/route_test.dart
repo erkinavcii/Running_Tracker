@@ -51,7 +51,7 @@ void main() {
   });
 
   test('distance markers are interpolated', () {
-    final pts = straight(List.filled(1001, 3.0)); // 3000 m
+    final pts = straight(List.filled(1002, 3.0)); // 3003 m
     final dist = cumulativeDistance(pts);
     final m = distanceMarkers(pts, dist, 1000);
     expect(m.length, 3);
@@ -62,7 +62,7 @@ void main() {
     final pts = straight(List.filled(3600, 3.0));
     final dist = cumulativeDistance(pts);
     expect(indexAtDistance(dist, 0), 0);
-    expect(indexAtDistance(dist, 1500), 500);
+    expect(indexAtDistance(dist, 1499.5), 500);
     expect(indexAtDistance(dist, 1e9), dist.length - 1);
     final prev = previewPolylines(pts);
     expect(prev.single.length, lessThanOrEqualTo(81));

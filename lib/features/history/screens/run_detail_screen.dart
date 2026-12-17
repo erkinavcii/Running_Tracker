@@ -507,13 +507,16 @@ class _RouteSectionState extends ConsumerState<_RouteSection> {
   int? _highlight;
   List<TrackPoint>? _track;
   List<double> _dist = const [];
+  List<double> _speeds = const [];
   List<double> _smooth = const [];
 
   void _prepare(List<TrackPoint> track) {
     if (identical(track, _track)) return;
     _track = track;
-    _dist = cumulativeDistance(trackLike(track));
-    _smooth = movingAverage([for (final p in track) p.speedMps], 9);
+    final steps = trackMotion(trackLike(track));
+    _dist = accumulate(steps);
+    _speeds = [for (final s in steps) s.speedMps];
+    _smooth = movingAverage(_speeds, 9);
   }
 
   @override
@@ -580,7 +583,7 @@ class _RouteSectionState extends ConsumerState<_RouteSection> {
           ],
         ),
         const SizedBox(height: 10),
-        SpeedLegend(speeds: [for (final p in track) p.speedMps], miles: miles),
+        SpeedLegend(speeds: _speeds, miles: miles),
         if (!widget.sprint) ...[
           const SizedBox(height: 20),
           SectionLabel(context.l10n.speed),

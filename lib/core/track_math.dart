@@ -8,6 +8,8 @@ class TrackPointLike {
   final double lon;
   final double speedMps;
   final int segment; // increases after every pause
+  final double? accM; // horizontal accuracy, null = unknown
+  final double? speedAccMps; // speed accuracy, null = unknown
 
   const TrackPointLike({
     required this.tMs,
@@ -15,12 +17,10 @@ class TrackPointLike {
     required this.lon,
     required this.speedMps,
     required this.segment,
+    this.accM,
+    this.speedAccMps,
   });
 }
-
-/// Gaps longer than this use the straight-line distance instead of the
-/// Doppler speed integral (GPS dropped out for a while).
-const int maxDopplerGapMs = 5000;
 
 double haversineM(double lat1, double lon1, double lat2, double lon2) {
   const r = 6371000.0;
@@ -32,24 +32,117 @@ double haversineM(double lat1, double lon1, double lat2, double lon2) {
   return 2 * r * math.asin(math.min(1.0, math.sqrt(a)));
 }
 
-/// Distance covered between two consecutive accepted fixes.
-///
-/// Within a segment: trapezoid integral of the chip's Doppler speed — far
-/// less noisy than position differences (±0.1–0.5 m/s vs ±3–5 m). Across a
-/// pause (segment change): 0. Long gaps fall back to the straight line.
-double stepDistance(TrackPointLike a, TrackPointLike b) {
-  if (a.segment != b.segment) return 0;
-  final dtMs = b.tMs - a.tMs;
-  if (dtMs <= 0) return 0;
-  if (dtMs > maxDopplerGapMs) return haversineM(a.lat, a.lon, b.lat, b.lon);
-  return (a.speedMps + b.speedMps) / 2 * dtMs / 1000;
+/// Gaps longer than this use the straight-line distance (GPS dropped out
+/// for a while).
+const int maxStepGapMs = 5000;
+
+/// One fix's contribution to the run.
+class MotionStep {
+  final double distanceM; // since the previous fix
+  final double speedMps;
+
+  /// Measured from good positions; false for dead reckoning, gaps and the
+  /// first fix of a segment.
+  final bool trusted;
+
+  const MotionStep(this.distanceM, this.speedMps, {this.trusted = false});
 }
 
-/// Cumulative distance for a whole track (same rule as the live engine).
-List<double> cumulativeDistance(List<TrackPointLike> pts) {
-  final out = List<double>.filled(pts.length, 0);
-  for (var i = 1; i < pts.length; i++) {
-    out[i] = out[i - 1] + stepDistance(pts[i - 1], pts[i]);
+/// Distance and speed from consecutive accepted fixes.
+///
+/// Good reception: speed is the displacement over the last [windowMs]. The
+/// chip's Doppler speed is smooth but reads 10-25 % low with the phone in a
+/// pocket (known_issues.md #2), while its positions agree with a step
+/// counter. The window averages out the second-to-second position noise.
+///
+/// Doppler is still the cross-check: if the position moves much faster than
+/// the Doppler speed it is a jump (reception just came back), and if Doppler
+/// says standing the drift is not counted.
+///
+/// Weak reception (indoors): positions wander and Doppler can spike to
+/// 30+ km/h, so Doppler is used but limited to the recent trusted speed.
+class MotionEstimator {
+  static const double goodAccuracyM = 10;
+  static const double goodSpeedAccMps = 1.0;
+  static const int windowMs = 4000;
+  static const double standingMps = 0.3;
+  static const double weakSpeedFactor = 1.2;
+
+  final List<TrackPointLike> _window = []; // good fixes in a row
+  TrackPointLike? _prev;
+  double? _trustedMps; // ~10 s average of trusted speeds
+
+  static bool isGood(TrackPointLike p) =>
+      (p.accM ?? 0) <= goodAccuracyM &&
+      (p.speedAccMps ?? 0) <= goodSpeedAccMps;
+
+  MotionStep add(TrackPointLike p) {
+    final prev = _prev;
+    final good = isGood(p);
+    if (prev != null && p.tMs <= prev.tMs && p.segment == prev.segment) {
+      return MotionStep(0, p.speedMps); // same instant twice
+    }
+    _prev = p;
+
+    if (prev == null || prev.segment != p.segment) {
+      // Nothing is counted across a pause.
+      _restart(p, good);
+      return MotionStep(0, _limited(p.speedMps, good));
+    }
+
+    final dtS = (p.tMs - prev.tMs) / 1000;
+    if (p.tMs - prev.tMs > maxStepGapMs) {
+      _restart(p, good);
+      final v = haversineM(prev.lat, prev.lon, p.lat, p.lon) / dtS;
+      final limited = _limited(v, false);
+      return MotionStep(limited * dtS, limited);
+    }
+
+    final doppler = (prev.speedMps + p.speedMps) / 2;
+    if (!good || _window.isEmpty) {
+      _restart(p, good);
+      final v = _limited(doppler, good);
+      return MotionStep(v * dtS, v);
+    }
+
+    // The oldest fix still ~windowMs back (0.3 s tolerates 1 Hz jitter).
+    while (_window.length > 1 && p.tMs - _window[1].tMs >= windowMs - 300) {
+      _window.removeAt(0);
+    }
+    final from = _window.first;
+    var v =
+        haversineM(from.lat, from.lon, p.lat, p.lon) /
+        ((p.tMs - from.tMs) / 1000);
+    final top = _window.fold(p.speedMps, (m, q) => math.max(m, q.speedMps));
+    _window.add(p);
+    if (v > 1.5 * top + 1 || top < standingMps) v = doppler;
+    final t = _trustedMps;
+    _trustedMps = t == null ? v : t + 0.1 * (v - t);
+    return MotionStep(v * dtS, v, trusted: true);
   }
-  return out;
+
+  void _restart(TrackPointLike p, bool good) {
+    _window.clear();
+    if (good) _window.add(p);
+  }
+
+  double _limited(double v, bool good) {
+    final t = _trustedMps;
+    return good || t == null ? v : math.min(v, t * weakSpeedFactor);
+  }
+}
+
+/// Steps for a whole track (same rule as the live engine).
+List<MotionStep> trackMotion(List<TrackPointLike> pts) {
+  final m = MotionEstimator();
+  return [for (final p in pts) m.add(p)];
+}
+
+/// Cumulative distance for a whole track.
+List<double> cumulativeDistance(List<TrackPointLike> pts) =>
+    accumulate(trackMotion(pts));
+
+List<double> accumulate(List<MotionStep> steps) {
+  var sum = 0.0;
+  return [for (final s in steps) sum += s.distanceM];
 }

@@ -22,6 +22,8 @@ List<TrackPointLike> trackLike(List<TrackPoint> pts) => [
       lat: p.lat,
       lon: p.lon,
       speedMps: p.speedMps,
+      accM: p.accM,
+      speedAccMps: p.speedAccMps,
       segment: p.segment,
     ),
 ];
@@ -281,7 +283,9 @@ class RouteMapPage extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           SpeedLegend(
-            speeds: [for (final p in track) p.speedMps],
+            speeds: [
+              for (final s in trackMotion(trackLike(track))) s.speedMps,
+            ],
             miles: miles,
           ),
         ],

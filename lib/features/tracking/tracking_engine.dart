@@ -104,8 +104,6 @@ class TrackingSnapshot {
 
 /// A point accepted by the engine, ready to be stored.
 class EnginePoint extends TrackPointLike {
-  final double? speedAccMps;
-  final double accM;
   final double? altM;
 
   const EnginePoint({
@@ -114,8 +112,8 @@ class EnginePoint extends TrackPointLike {
     required super.lon,
     required super.speedMps,
     required super.segment,
-    required this.accM,
-    this.speedAccMps,
+    required double super.accM,
+    super.speedAccMps,
     this.altM,
   });
 
@@ -125,7 +123,7 @@ class EnginePoint extends TrackPointLike {
     lon: lon,
     speedMps: speedMps,
     segment: s,
-    accM: accM,
+    accM: accM!,
     speedAccMps: speedAccMps,
     altM: altM,
   );
@@ -168,6 +166,7 @@ class TrackingEngine {
   double _kcal;
   final ElevationGain _elev;
   EnginePoint? _last;
+  final _motion = MotionEstimator();
   int? _lastFixAtMs;
   double? _lastAccuracy;
   int _fixCount = 0;
@@ -175,7 +174,7 @@ class TrackingEngine {
   EnginePoint? _autoPauseAnchor;
   final List<EnginePoint> _resumeBuf = []; // walking-pace fixes, auto-paused
   final List<EnginePoint> _moveBuf = []; // moving fixes, auto-paused
-  final _window = Queue<EnginePoint>();
+  final _window = Queue<({int tMs, double speedMps})>();
   final List<EnginePoint> _pending = []; // not yet persisted
 
   /// [resume*] restore state of a recovered run.
@@ -322,12 +321,13 @@ class TrackingEngine {
 
   void _accept(EnginePoint p) {
     final prev = _last;
+    final step = _motion.add(p);
     if (prev != null) {
-      _distanceM += stepDistance(prev, p);
+      _distanceM += step.distanceM;
       final w = weightKg;
       if (w != null && prev.segment == p.segment) {
         _kcal += kcalForInterval(
-          speedMps: (prev.speedMps + p.speedMps) / 2,
+          speedMps: step.speedMps,
           durationS: (p.tMs - prev.tMs) / 1000,
           weightKg: w,
         );
@@ -338,7 +338,7 @@ class TrackingEngine {
     _maxSpeedMps = math.max(_maxSpeedMps, p.speedMps);
     _last = p;
     _pending.add(p);
-    _window.add(p);
+    _window.add((tMs: p.tMs, speedMps: step.speedMps));
     while (_window.isNotEmpty && p.tMs - _window.first.tMs > speedWindowMs) {
       _window.removeFirst();
     }

@@ -232,6 +232,8 @@ class RunRepository {
             lon: p.lon,
             speedMps: p.speedMps,
             segment: p.segment,
+            accM: p.accM,
+            speedAccMps: p.speedAccMps,
           ),
       ];
       final dist = cumulativeDistance(like);

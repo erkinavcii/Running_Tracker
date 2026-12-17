@@ -22,7 +22,7 @@ int feed(TrackingEngine e, {required int fromMs, required int seconds,
 }
 
 void main() {
-  test('distance is the Doppler integral, not position noise', () {
+  test('steady running gives exact distance, pace and calories', () {
     final e = TrackingEngine(runId: 1, startedAt: DateTime(2026), weightKg: 70);
     feed(e, fromMs: 0, seconds: 101, speed: 3);
     final s = e.snapshot(100000);
@@ -127,13 +127,14 @@ void main() {
     expect(s.notificationText(), '28:13 · 5:23 /km · ≈ 412 kcal');
   });
 
-  test('long GPS gaps fall back to the straight line', () {
+  test('distance across gaps and pauses', () {
     const a = TrackPointLike(tMs: 0, lat: 41, lon: 29, speedMps: 3, segment: 0);
     const b = TrackPointLike(
         tMs: 20000, lat: 41 + 100 / 111195, lon: 29, speedMps: 3, segment: 0);
-    expect(stepDistance(a, b), closeTo(100, 0.5)); // not 60 m from speed
+    // A long gap uses the straight line, not 60 m from speed.
+    expect(cumulativeDistance([a, b]).last, closeTo(100, 0.5));
     const c = TrackPointLike(
         tMs: 20000, lat: 41.01, lon: 29, speedMps: 3, segment: 1);
-    expect(stepDistance(a, c), 0); // across a pause
+    expect(cumulativeDistance([a, c]).last, 0); // across a pause
   });
 }

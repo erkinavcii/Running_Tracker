@@ -248,7 +248,7 @@ class TrackingTaskHandler extends TaskHandler {
             lon: p.lon,
             speedMps: p.speedMps,
             speedAccMps: p.speedAccMps,
-            accM: p.accM,
+            accM: p.accM!,
             altM: p.altM,
             segment: p.segment,
           ),

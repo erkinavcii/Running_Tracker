@@ -50,7 +50,7 @@ int bandOf(double speed, List<double> edges) {
 List<RouteLine> speedLines(List<TrackPointLike> pts, {int bands = 5}) {
   if (pts.length < 2) return const [];
   // Smooth speeds a little so the colour doesn't flicker every second.
-  final smooth = movingAverage([for (final p in pts) p.speedMps], 5);
+  final smooth = movingAverage([for (final s in trackMotion(pts)) s.speedMps], 5);
   final edges = bandEdges(smooth, bands: bands);
   final out = <RouteLine>[];
   var current = <LatLon>[LatLon(pts[0].lat, pts[0].lon)];
