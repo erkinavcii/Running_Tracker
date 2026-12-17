@@ -193,6 +193,37 @@ void main() {
       expect(await repo.getUnfinishedRun(), isNull);
     });
 
+    test('runs from an older version are recomputed once', () async {
+      final id = await repo.createEnduranceRun(DateTime.utc(2026, 12, 15));
+      await repo.saveProgress(id, 0, points(from: 0, n: 701),
+          const RunProgress(status: RunStatus.active, elapsedMs: 0,
+              movingMs: 0, distanceM: 0, maxSpeedMps: 0));
+      await repo.finishEndurance(id,
+          endedAt: DateTime.utc(2026, 12, 15, 1),
+          elapsedMs: 800000,
+          movingMs: 700000,
+          kcal: 100);
+      expect(await repo.recomputeOldRuns(), 0); // already current
+
+      // As the old version left it: short, with a false top speed.
+      await (db.update(db.runs)..where((r) => r.id.equals(id))).write(
+          const RunsCompanion(
+              distanceM: Value(1700),
+              maxSpeedMps: Value(9.6),
+              calcVersion: Value(0)));
+      expect(await repo.recomputeOldRuns(), 1);
+      final run = (await repo.getRun(id))!;
+      expect(run.distanceM, closeTo(2100, 0.5));
+      expect(run.maxSpeedMps, closeTo(3, 0.01));
+      expect(run.movingMs, 700000);
+      expect(run.elapsedMs, 800000);
+      expect(await repo.watchSplits(id).first, hasLength(2));
+      final r = await repo.watchRecords().first;
+      expect(r.best[EffortKind.topSpeed]!.value, closeTo(3, 0.01));
+      expect(await repo.getTrack(id), hasLength(701));
+      expect(await repo.recomputeOldRuns(), 0);
+    });
+
     test('a run without fixes is discarded on finish', () async {
       final id = await repo.createEnduranceRun(DateTime.utc(2026, 11, 21));
       final saved = await repo.finishEndurance(id,

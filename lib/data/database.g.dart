@@ -853,6 +853,18 @@ class $RunsTable extends Runs with TableInfo<$RunsTable, Run> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _calcVersionMeta = const VerificationMeta(
+    'calcVersion',
+  );
+  @override
+  late final GeneratedColumn<int> calcVersion = GeneratedColumn<int>(
+    'calc_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -871,6 +883,7 @@ class $RunsTable extends Runs with TableInfo<$RunsTable, Run> {
     targetDistanceM,
     gpsQuality,
     note,
+    calcVersion,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -973,6 +986,15 @@ class $RunsTable extends Runs with TableInfo<$RunsTable, Run> {
         note.isAcceptableOrUnknown(data['note']!, _noteMeta),
       );
     }
+    if (data.containsKey('calc_version')) {
+      context.handle(
+        _calcVersionMeta,
+        calcVersion.isAcceptableOrUnknown(
+          data['calc_version']!,
+          _calcVersionMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1059,6 +1081,11 @@ class $RunsTable extends Runs with TableInfo<$RunsTable, Run> {
         DriftSqlType.string,
         data['${effectivePrefix}note'],
       ),
+      calcVersion:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.int,
+            data['${effectivePrefix}calc_version'],
+          )!,
     );
   }
 
@@ -1092,6 +1119,7 @@ class Run extends DataClass implements Insertable<Run> {
   final double? targetDistanceM;
   final GpsQuality gpsQuality;
   final String? note;
+  final int calcVersion;
   const Run({
     required this.id,
     required this.type,
@@ -1109,6 +1137,7 @@ class Run extends DataClass implements Insertable<Run> {
     this.targetDistanceM,
     required this.gpsQuality,
     this.note,
+    required this.calcVersion,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1151,6 +1180,7 @@ class Run extends DataClass implements Insertable<Run> {
     if (!nullToAbsent || note != null) {
       map['note'] = Variable<String>(note);
     }
+    map['calc_version'] = Variable<int>(calcVersion);
     return map;
   }
 
@@ -1184,6 +1214,7 @@ class Run extends DataClass implements Insertable<Run> {
               : Value(targetDistanceM),
       gpsQuality: Value(gpsQuality),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      calcVersion: Value(calcVersion),
     );
   }
 
@@ -1215,6 +1246,7 @@ class Run extends DataClass implements Insertable<Run> {
         serializer.fromJson<String>(json['gpsQuality']),
       ),
       note: serializer.fromJson<String?>(json['note']),
+      calcVersion: serializer.fromJson<int>(json['calcVersion']),
     );
   }
   @override
@@ -1241,6 +1273,7 @@ class Run extends DataClass implements Insertable<Run> {
         $RunsTable.$convertergpsQuality.toJson(gpsQuality),
       ),
       'note': serializer.toJson<String?>(note),
+      'calcVersion': serializer.toJson<int>(calcVersion),
     };
   }
 
@@ -1261,6 +1294,7 @@ class Run extends DataClass implements Insertable<Run> {
     Value<double?> targetDistanceM = const Value.absent(),
     GpsQuality? gpsQuality,
     Value<String?> note = const Value.absent(),
+    int? calcVersion,
   }) => Run(
     id: id ?? this.id,
     type: type ?? this.type,
@@ -1279,6 +1313,7 @@ class Run extends DataClass implements Insertable<Run> {
         targetDistanceM.present ? targetDistanceM.value : this.targetDistanceM,
     gpsQuality: gpsQuality ?? this.gpsQuality,
     note: note.present ? note.value : this.note,
+    calcVersion: calcVersion ?? this.calcVersion,
   );
   Run copyWithCompanion(RunsCompanion data) {
     return Run(
@@ -1307,6 +1342,8 @@ class Run extends DataClass implements Insertable<Run> {
       gpsQuality:
           data.gpsQuality.present ? data.gpsQuality.value : this.gpsQuality,
       note: data.note.present ? data.note.value : this.note,
+      calcVersion:
+          data.calcVersion.present ? data.calcVersion.value : this.calcVersion,
     );
   }
 
@@ -1328,7 +1365,8 @@ class Run extends DataClass implements Insertable<Run> {
           ..write('sprintTimeMs: $sprintTimeMs, ')
           ..write('targetDistanceM: $targetDistanceM, ')
           ..write('gpsQuality: $gpsQuality, ')
-          ..write('note: $note')
+          ..write('note: $note, ')
+          ..write('calcVersion: $calcVersion')
           ..write(')'))
         .toString();
   }
@@ -1351,6 +1389,7 @@ class Run extends DataClass implements Insertable<Run> {
     targetDistanceM,
     gpsQuality,
     note,
+    calcVersion,
   );
   @override
   bool operator ==(Object other) =>
@@ -1371,7 +1410,8 @@ class Run extends DataClass implements Insertable<Run> {
           other.sprintTimeMs == this.sprintTimeMs &&
           other.targetDistanceM == this.targetDistanceM &&
           other.gpsQuality == this.gpsQuality &&
-          other.note == this.note);
+          other.note == this.note &&
+          other.calcVersion == this.calcVersion);
 }
 
 class RunsCompanion extends UpdateCompanion<Run> {
@@ -1391,6 +1431,7 @@ class RunsCompanion extends UpdateCompanion<Run> {
   final Value<double?> targetDistanceM;
   final Value<GpsQuality> gpsQuality;
   final Value<String?> note;
+  final Value<int> calcVersion;
   const RunsCompanion({
     this.id = const Value.absent(),
     this.type = const Value.absent(),
@@ -1408,6 +1449,7 @@ class RunsCompanion extends UpdateCompanion<Run> {
     this.targetDistanceM = const Value.absent(),
     this.gpsQuality = const Value.absent(),
     this.note = const Value.absent(),
+    this.calcVersion = const Value.absent(),
   });
   RunsCompanion.insert({
     this.id = const Value.absent(),
@@ -1426,6 +1468,7 @@ class RunsCompanion extends UpdateCompanion<Run> {
     this.targetDistanceM = const Value.absent(),
     required GpsQuality gpsQuality,
     this.note = const Value.absent(),
+    this.calcVersion = const Value.absent(),
   }) : type = Value(type),
        status = Value(status),
        startedAt = Value(startedAt),
@@ -1447,6 +1490,7 @@ class RunsCompanion extends UpdateCompanion<Run> {
     Expression<double>? targetDistanceM,
     Expression<String>? gpsQuality,
     Expression<String>? note,
+    Expression<int>? calcVersion,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1465,6 +1509,7 @@ class RunsCompanion extends UpdateCompanion<Run> {
       if (targetDistanceM != null) 'target_distance_m': targetDistanceM,
       if (gpsQuality != null) 'gps_quality': gpsQuality,
       if (note != null) 'note': note,
+      if (calcVersion != null) 'calc_version': calcVersion,
     });
   }
 
@@ -1485,6 +1530,7 @@ class RunsCompanion extends UpdateCompanion<Run> {
     Value<double?>? targetDistanceM,
     Value<GpsQuality>? gpsQuality,
     Value<String?>? note,
+    Value<int>? calcVersion,
   }) {
     return RunsCompanion(
       id: id ?? this.id,
@@ -1503,6 +1549,7 @@ class RunsCompanion extends UpdateCompanion<Run> {
       targetDistanceM: targetDistanceM ?? this.targetDistanceM,
       gpsQuality: gpsQuality ?? this.gpsQuality,
       note: note ?? this.note,
+      calcVersion: calcVersion ?? this.calcVersion,
     );
   }
 
@@ -1563,6 +1610,9 @@ class RunsCompanion extends UpdateCompanion<Run> {
     if (note.present) {
       map['note'] = Variable<String>(note.value);
     }
+    if (calcVersion.present) {
+      map['calc_version'] = Variable<int>(calcVersion.value);
+    }
     return map;
   }
 
@@ -1584,7 +1634,8 @@ class RunsCompanion extends UpdateCompanion<Run> {
           ..write('sprintTimeMs: $sprintTimeMs, ')
           ..write('targetDistanceM: $targetDistanceM, ')
           ..write('gpsQuality: $gpsQuality, ')
-          ..write('note: $note')
+          ..write('note: $note, ')
+          ..write('calcVersion: $calcVersion')
           ..write(')'))
         .toString();
   }
@@ -3559,6 +3610,7 @@ typedef $$RunsTableCreateCompanionBuilder =
       Value<double?> targetDistanceM,
       required GpsQuality gpsQuality,
       Value<String?> note,
+      Value<int> calcVersion,
     });
 typedef $$RunsTableUpdateCompanionBuilder =
     RunsCompanion Function({
@@ -3578,6 +3630,7 @@ typedef $$RunsTableUpdateCompanionBuilder =
       Value<double?> targetDistanceM,
       Value<GpsQuality> gpsQuality,
       Value<String?> note,
+      Value<int> calcVersion,
     });
 
 final class $$RunsTableReferences
@@ -3728,6 +3781,11 @@ class $$RunsTableFilterComposer extends Composer<_$AppDatabase, $RunsTable> {
 
   ColumnFilters<String> get note => $composableBuilder(
     column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get calcVersion => $composableBuilder(
+    column: $table.calcVersion,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3894,6 +3952,11 @@ class $$RunsTableOrderingComposer extends Composer<_$AppDatabase, $RunsTable> {
     column: $table.note,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get calcVersion => $composableBuilder(
+    column: $table.calcVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$RunsTableAnnotationComposer
@@ -3963,6 +4026,11 @@ class $$RunsTableAnnotationComposer
 
   GeneratedColumn<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<int> get calcVersion => $composableBuilder(
+    column: $table.calcVersion,
+    builder: (column) => column,
+  );
 
   Expression<T> trackPointsRefs<T extends Object>(
     Expression<T> Function($$TrackPointsTableAnnotationComposer a) f,
@@ -4088,6 +4156,7 @@ class $$RunsTableTableManager
                 Value<double?> targetDistanceM = const Value.absent(),
                 Value<GpsQuality> gpsQuality = const Value.absent(),
                 Value<String?> note = const Value.absent(),
+                Value<int> calcVersion = const Value.absent(),
               }) => RunsCompanion(
                 id: id,
                 type: type,
@@ -4105,6 +4174,7 @@ class $$RunsTableTableManager
                 targetDistanceM: targetDistanceM,
                 gpsQuality: gpsQuality,
                 note: note,
+                calcVersion: calcVersion,
               ),
           createCompanionCallback:
               ({
@@ -4124,6 +4194,7 @@ class $$RunsTableTableManager
                 Value<double?> targetDistanceM = const Value.absent(),
                 required GpsQuality gpsQuality,
                 Value<String?> note = const Value.absent(),
+                Value<int> calcVersion = const Value.absent(),
               }) => RunsCompanion.insert(
                 id: id,
                 type: type,
@@ -4141,6 +4212,7 @@ class $$RunsTableTableManager
                 targetDistanceM: targetDistanceM,
                 gpsQuality: gpsQuality,
                 note: note,
+                calcVersion: calcVersion,
               ),
           withReferenceMapper:
               (p0) =>

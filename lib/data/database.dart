@@ -61,6 +61,8 @@ class Runs extends Table {
   RealColumn get targetDistanceM => real().nullable()();
   TextColumn get gpsQuality => textEnum<GpsQuality>()();
   TextColumn get note => text().nullable()();
+  // v3: which RunRepository.calcVersion produced the totals.
+  IntColumn get calcVersion => integer().withDefault(const Constant(0))();
 }
 
 @TableIndex(name: 'track_points_run', columns: {#runId, #seq})
@@ -111,7 +113,7 @@ class AppDatabase extends _$AppDatabase {
       : super(executor ?? driftDatabase(name: 'sprint_tracker'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -124,6 +126,7 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(profiles, profiles.language);
             await m.addColumn(profiles, profiles.keepScreenOn);
           }
+          if (from < 3) await m.addColumn(runs, runs.calcVersion);
         },
         beforeOpen: (details) async {
           // SQLite ignores ON DELETE CASCADE unless this is on.

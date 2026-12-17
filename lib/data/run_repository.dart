@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/best_efforts.dart';
+import '../core/calories.dart';
 import '../core/elevation.dart';
 import '../core/track_math.dart';
 import 'database.dart';
@@ -121,6 +122,11 @@ const enduranceEffortTargets = {
 };
 
 class RunRepository {
+  /// Raise this when the way distance, speed or climb is computed changes:
+  /// finished runs are then recomputed from their stored fixes.
+  /// 1 = position-based distance (known_issues.md #2).
+  static const calcVersion = 1;
+
   final AppDatabase _db;
 
   RunRepository(this._db);
@@ -223,81 +229,136 @@ class RunRepository {
         await deleteRun(runId);
         return null;
       }
-
-      final like = [
-        for (final p in pts)
-          TrackPointLike(
-            tMs: p.tMs,
-            lat: p.lat,
-            lon: p.lon,
-            speedMps: p.speedMps,
-            segment: p.segment,
-            accM: p.accM,
-            speedAccMps: p.speedAccMps,
-          ),
-      ];
-      final steps = trackMotion(like);
-      final dist = accumulate(steps);
-      // Moving-time axis: time only advances inside a segment.
-      final moving = List<int>.filled(pts.length, 0);
-      for (var i = 1; i < pts.length; i++) {
-        final same = pts[i].segment == pts[i - 1].segment;
-        moving[i] = moving[i - 1] + (same ? pts[i].tMs - pts[i - 1].tMs : 0);
-      }
-
-      final total = dist.last;
-      final maxSpeed = topSpeed(steps);
-      final moveMs = movingMs > 0 ? movingMs : moving.last;
-
       await (_db.update(_db.runs)..where((r) => r.id.equals(runId))).write(
         RunsCompanion(
           status: const Value(RunStatus.finished),
           endedAt: Value(endedAt),
           elapsedMs: Value(elapsedMs),
-          movingMs: Value(moveMs),
-          distanceM: Value(total),
-          maxSpeedMps: Value(maxSpeed),
-          avgSpeedMps: Value(moveMs > 0 ? total / (moveMs / 1000) : 0),
           kcal: Value(kcal),
-          elevGainM: Value(ElevationGain.of([
-            for (var i = 0; i < pts.length; i++)
-              if (MotionEstimator.isGood(like[i])) pts[i].altM,
-          ])),
         ),
       );
-
-      // Kilometre splits on the moving-time axis.
-      final crossings = crossingTimes(tMs: moving, distM: dist, stepM: 1000);
-      await _insertSplits(runId, crossings, 1000);
-
-      // Best efforts, top speed and longest run.
-      final efforts = <BestEffortsCompanion>[
-        BestEffortsCompanion.insert(
-          runId: runId,
-          kind: EffortKind.longest,
-          valueM: Value(total),
-        ),
-        if (maxSpeed > 0)
-          BestEffortsCompanion.insert(
-            runId: runId,
-            kind: EffortKind.topSpeed,
-            valueMps: Value(maxSpeed),
-          ),
-      ];
-      for (final e in enduranceEffortTargets.entries) {
-        final best = bestEffort(tMs: moving, distM: dist, targetM: e.value);
-        if (best == null) continue;
-        efforts.add(BestEffortsCompanion.insert(
-          runId: runId,
-          kind: e.key,
-          valueMs: Value(best.durationMs),
-          startSeq: Value(pts[best.startIndex].seq),
-          endSeq: Value(pts[best.endIndex].seq),
-        ));
-      }
-      await _db.batch((b) => b.insertAll(_db.bestEfforts, efforts));
+      await _writeTotals(runId, pts, movingMs);
       return runId;
     });
+  }
+
+  /// Brings runs finished by an older app version up to [calcVersion].
+  /// The recorded fixes are never changed. Returns how many were updated.
+  Future<int> recomputeOldRuns() {
+    return _db.transaction(() async {
+      final old = await (_db.select(_db.runs)
+            ..where((r) =>
+                r.type.equalsValue(RunType.endurance) &
+                r.status.equalsValue(RunStatus.finished) &
+                r.calcVersion.isSmallerThanValue(calcVersion)))
+          .get();
+      if (old.isEmpty) return 0;
+      final weight = (await getProfile()).weightKg;
+      var done = 0;
+      for (final run in old) {
+        final pts = await getTrack(run.id);
+        if (pts.length < 2) continue;
+        await (_db.delete(_db.splits)..where((s) => s.runId.equals(run.id)))
+            .go();
+        await (_db.delete(_db.bestEfforts)
+              ..where((e) => e.runId.equals(run.id)))
+            .go();
+        final steps = await _writeTotals(run.id, pts, run.movingMs);
+        if (run.kcal != null && weight != null) {
+          var kcal = 0.0;
+          for (var i = 1; i < pts.length; i++) {
+            if (pts[i].segment != pts[i - 1].segment) continue;
+            kcal += kcalForInterval(
+              speedMps: steps[i].speedMps,
+              durationS: (pts[i].tMs - pts[i - 1].tMs) / 1000,
+              weightKg: weight,
+            );
+          }
+          await (_db.update(_db.runs)..where((r) => r.id.equals(run.id)))
+              .write(RunsCompanion(kcal: Value(kcal)));
+        }
+        done++;
+      }
+      return done;
+    });
+  }
+
+  /// Distance, speeds, climb, splits and best efforts of a finished run.
+  Future<List<MotionStep>> _writeTotals(
+    int runId,
+    List<TrackPoint> pts,
+    int movingMs,
+  ) async {
+    final like = [
+      for (final p in pts)
+        TrackPointLike(
+          tMs: p.tMs,
+          lat: p.lat,
+          lon: p.lon,
+          speedMps: p.speedMps,
+          segment: p.segment,
+          accM: p.accM,
+          speedAccMps: p.speedAccMps,
+        ),
+    ];
+    final steps = trackMotion(like);
+    final dist = accumulate(steps);
+    // Moving-time axis: time only advances inside a segment.
+    final moving = List<int>.filled(pts.length, 0);
+    for (var i = 1; i < pts.length; i++) {
+      final same = pts[i].segment == pts[i - 1].segment;
+      moving[i] = moving[i - 1] + (same ? pts[i].tMs - pts[i - 1].tMs : 0);
+    }
+
+    final total = dist.last;
+    final maxSpeed = topSpeed(steps);
+    final moveMs = movingMs > 0 ? movingMs : moving.last;
+
+    await (_db.update(_db.runs)..where((r) => r.id.equals(runId))).write(
+      RunsCompanion(
+        calcVersion: const Value(calcVersion),
+        movingMs: Value(moveMs),
+        distanceM: Value(total),
+        maxSpeedMps: Value(maxSpeed),
+        avgSpeedMps: Value(moveMs > 0 ? total / (moveMs / 1000) : 0),
+        elevGainM: Value(ElevationGain.of([
+          for (var i = 0; i < pts.length; i++)
+            if (MotionEstimator.isGood(like[i])) pts[i].altM,
+        ])),
+      ),
+    );
+
+    // Kilometre splits on the moving-time axis.
+    final crossings = crossingTimes(tMs: moving, distM: dist, stepM: 1000);
+    await _insertSplits(runId, crossings, 1000);
+
+    // Best efforts, top speed and longest run.
+    final efforts = <BestEffortsCompanion>[
+      BestEffortsCompanion.insert(
+        runId: runId,
+        kind: EffortKind.longest,
+        valueM: Value(total),
+      ),
+      if (maxSpeed > 0)
+        BestEffortsCompanion.insert(
+          runId: runId,
+          kind: EffortKind.topSpeed,
+          valueMps: Value(maxSpeed),
+        ),
+    ];
+    for (final e in enduranceEffortTargets.entries) {
+      final best = bestEffort(tMs: moving, distM: dist, targetM: e.value);
+      if (best == null) continue;
+      efforts.add(BestEffortsCompanion.insert(
+        runId: runId,
+        kind: e.key,
+        valueMs: Value(best.durationMs),
+        startSeq: Value(pts[best.startIndex].seq),
+        endSeq: Value(pts[best.endIndex].seq),
+      ));
+    }
+    await _db.batch((b) => b.insertAll(_db.bestEfforts, efforts));
+    return steps;
   }
 
   // ---------------------------------------------------------------- profile

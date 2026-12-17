@@ -47,6 +47,8 @@ class _AppShellState extends ConsumerState<AppShell> {
     // Keep the tracking controller alive so a running service reconnects.
     ref.read(trackingProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkUnfinished());
+    // Runs saved by an older version get the current distance rules.
+    ref.read(runRepositoryProvider).recomputeOldRuns();
   }
 
   /// A run whose service died (phone reboot, force stop, crash).
