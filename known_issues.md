@@ -130,3 +130,69 @@ gerçek bir User-Agent istiyor.
 (`MainActivity`) ve `_userAgentPackage`'ı birlikte değiştirmek. Paket adı değişince cihazdaki eski
 kurulum ayrı bir uygulama sayılır; eski koşular yeni pakete taşınmaz. Play'e ilk yüklemeden sonra
 paket adı bir daha değiştirilemez.
+
+---
+
+## Issue #4: Açık Havada Mesafenin Kısa, Markette Hızın Hatalı Ölçülmesi
+
+- **Tarih:** 2026-12-17
+- **Etkilenen Sürüm:** `1.0.1+2`
+- **Durum:** Kayıtlı veriyle düzeltildi ve doğrulandı (`1.0.2+3`). Yeni sürümle dışarıda deneme henüz yapılmadı.
+
+---
+
+### 1. Ne Oldu?
+
+15 Aralık 2026'da telefon cepteyken, arada marketlere girilen 53 dakikalık bir yürüyüş kaydedildi (`runs.id = 3`). Uygulamanın yazdığı mesafe haritadaki çizgiden ve Google Fit'ten kısaydı.
+
+| Bölüm | Uygulama (eski) | GPS izi | Google Fit (adım) |
+|---|---|---|---|
+| İlk 7 dk, açık hava | 495 m | 656 m | ~620 m |
+| 20–23. dk, açık hava | 243 m | 286 m | ~300 m |
+| 41–49. dk, açık hava | 556 m | ~605 m | ~610 m |
+| Tüm kayıt | 2,39 km | – | ~2,66 km |
+
+Fit'in değerleri dakikalık ve yuvarlanmış kayıtlardan toplandı, kısa bölümlerde birkaç on metre oynayabilir.
+
+Aynı kayıttaki diğer hatalar:
+- En yüksek hız `34,6 km/sa` görünüyordu. Değer market içindeki bir sıçramadan geliyordu (`acc ≈ 20 m`, `speedAcc ≈ 2,7 m/s`).
+- Aynı yerde 68 saniyede 140 m hayali mesafe eklendi. Fit o dakikalarda hiç adım saymamıştı.
+- Tırmanış `185 m` görünüyordu.
+- Birkaç saniyelik gerçek koşu `21,2 km/sa` ölçüldü, konum izi ise 23 km/sa civarını gösteriyor.
+
+---
+
+### 2. Kök Nedenler
+
+1. **Mesafe yalnızca Doppler hızından hesaplanıyordu (`track_math.dart`):** Çipin hızı az gürültülü, ama telefon cepteyken düşük okuyor. Bu kayıtta açık havada toplam ~%16, ilk 7 dakikada ~%25 eksikti. İlk 7 dakikanın başı ile sonu arası kuş uçuşu 649 m iken uygulama 495 m yazdı, yani fark konum gürültüsüyle açıklanamaz. Hızın neden düşük okunduğu bilinmiyor.
+2. **Zayıf GPS'teki hız olduğu gibi kullanılıyordu:** Kapalı alanda gelen 30+ km/sa'lik sıçramalar hem mesafeye hem en yüksek hıza giriyordu.
+3. **Yükseklik doğruluğa bakılmadan toplanıyordu:** Kapalı alanda yükseklik onlarca metre oynuyor.
+
+---
+
+### 3. Uygulanan Çözümler (`1.0.2+3`)
+
+1. **Mesafe, tempo ve kalori konumdan (`MotionEstimator`):** GPS iyiyken (`acc ≤ 10 m`, `speedAcc ≤ 1 m/s`) hız, son 4 saniyedeki yer değiştirmeden hesaplanır.
+2. **Doppler artık kontrol için kullanılır:** Konum, Doppler hızına göre çok hızlı kayarsa (sıçrama) ya da Doppler durduğunu söylerse (`< 0,3 m/s`) konum yerine Doppler alınır.
+3. **Zayıf GPS'te hız sınırı:** Doppler kullanılır, ama son güvenilir hızın en fazla 1,2 katı kabul edilir.
+4. **En yüksek hız ve tırmanış:** Yalnızca `acc ≤ 5 m` noktalardan hesaplanır. Hiç yoksa en yüksek hız için `acc ≤ 10 m` noktalara bakılır.
+5. **Eski kayıtlar:** `runs.calcVersion` alanı eklendi (veritabanı sürümü 3). Eski dayanıklılık kayıtları uygulama açılınca ham GPS noktalarından bir kez yeniden hesaplanır. Ham noktalar değişmez.
+
+Aynı kaydın yeni hesapla sonucu:
+
+| | Eski | Yeni | Karşılaştırma |
+|---|---|---|---|
+| Mesafe | 2,39 km | 2,61 km | Fit ~2,66 km |
+| Hayali 140 m'lik bölüm | 140 m | ~40 m | Fit 0 m |
+| En yüksek hız | 34,6 km/sa | 23,3 km/sa | Konum izi ~23 km/sa |
+| Tırmanış | 185 m | 79 m | Bağımsız ölçüm yok |
+
+Testler: `test/motion_estimator_test.dart`, `test/tracking_engine_test.dart`, `test/run_repository_test.dart`.
+
+---
+
+### 4. Açık Kalanlar
+
+- Kapalı alandaki mesafe hâlâ tahmin. Otomatik duraklatma sırasında GPS'siz atılan adımlar sayılmıyor. Olası çözüm, zayıf GPS'te telefonun adım sayarını kullanmak.
+- Ayarlar tek bir yürüyüşe ve tek bir telefona (SM-A546E) dayanıyor, düzgün bir koşu kaydıyla da denenmeli.
+- Sprint modu ayrı bir hesap kullanıyor ve değiştirilmedi. Orada da hızın düşük okunup okunmadığı ölçülmedi.

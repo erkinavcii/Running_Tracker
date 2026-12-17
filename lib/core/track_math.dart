@@ -60,7 +60,7 @@ class MotionStep {
 ///
 /// Good reception: speed is the displacement over the last [windowMs]. The
 /// chip's Doppler speed is smooth but reads 10-25 % low with the phone in a
-/// pocket (known_issues.md #2), while its positions agree with a step
+/// pocket (known_issues.md #4), while its positions agree with a step
 /// counter. The window averages out the second-to-second position noise.
 ///
 /// Doppler is still the cross-check: if the position moves much faster than

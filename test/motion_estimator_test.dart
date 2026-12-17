@@ -35,7 +35,7 @@ class _Track {
 }
 
 void main() {
-  // All cases come from the recorded walk of 2026-12-15 (known_issues #2).
+  // All cases come from the recorded walk of 2026-12-15 (known_issues #4).
 
   test('low Doppler speed in a pocket does not shorten the run', () {
     final k = _Track()..go(425, real: 1.54, doppler: 1.17);

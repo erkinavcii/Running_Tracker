@@ -124,7 +124,7 @@ const enduranceEffortTargets = {
 class RunRepository {
   /// Raise this when the way distance, speed or climb is computed changes:
   /// finished runs are then recomputed from their stored fixes.
-  /// 1 = position-based distance (known_issues.md #2).
+  /// 1 = position-based distance (known_issues.md #4).
   static const calcVersion = 1;
 
   final AppDatabase _db;
