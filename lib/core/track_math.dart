@@ -45,7 +45,15 @@ class MotionStep {
   /// first fix of a segment.
   final bool trusted;
 
-  const MotionStep(this.distanceM, this.speedMps, {this.trusted = false});
+  /// Trusted and within [MotionEstimator.preciseAccuracyM].
+  final bool precise;
+
+  const MotionStep(
+    this.distanceM,
+    this.speedMps, {
+    this.trusted = false,
+    this.precise = false,
+  });
 }
 
 /// Distance and speed from consecutive accepted fixes.
@@ -64,6 +72,10 @@ class MotionStep {
 class MotionEstimator {
   static const double goodAccuracyM = 10;
   static const double goodSpeedAccMps = 1.0;
+
+  /// Stricter limit for single-moment values (top speed, altitude): the
+  /// position still settles by several metres above this.
+  static const double preciseAccuracyM = 5;
   static const int windowMs = 4000;
   static const double standingMps = 0.3;
   static const double weakSpeedFactor = 1.2;
@@ -75,6 +87,9 @@ class MotionEstimator {
   static bool isGood(TrackPointLike p) =>
       (p.accM ?? 0) <= goodAccuracyM &&
       (p.speedAccMps ?? 0) <= goodSpeedAccMps;
+
+  static bool isPrecise(TrackPointLike p) =>
+      isGood(p) && (p.accM ?? 0) <= preciseAccuracyM;
 
   MotionStep add(TrackPointLike p) {
     final prev = _prev;
@@ -114,11 +129,12 @@ class MotionEstimator {
         haversineM(from.lat, from.lon, p.lat, p.lon) /
         ((p.tMs - from.tMs) / 1000);
     final top = _window.fold(p.speedMps, (m, q) => math.max(m, q.speedMps));
+    final precise = isPrecise(p) && _window.every(isPrecise);
     _window.add(p);
     if (v > 1.5 * top + 1 || top < standingMps) v = doppler;
     final t = _trustedMps;
     _trustedMps = t == null ? v : t + 0.1 * (v - t);
-    return MotionStep(v * dtS, v, trusted: true);
+    return MotionStep(v * dtS, v, trusted: true, precise: precise);
   }
 
   void _restart(TrackPointLike p, bool good) {
@@ -139,11 +155,25 @@ List<MotionStep> trackMotion(List<TrackPointLike> pts) {
 }
 
 /// Highest speed in good reception; 0 if there was none. Already averaged
-/// over the estimator's window, so a single bad fix can't set it.
-double topSpeed(List<MotionStep> steps) => steps.fold(
-  0.0,
-  (m, s) => s.trusted ? math.max(m, s.speedMps) : m,
-);
+/// over the estimator's window, so a single bad fix can't set it. Precise
+/// steps decide; the merely good ones only if the run had no precise one.
+class TopSpeed {
+  double _precise = 0;
+  double _good = 0;
+
+  void add(MotionStep s) {
+    if (s.precise) _precise = math.max(_precise, s.speedMps);
+    if (s.trusted) _good = math.max(_good, s.speedMps);
+  }
+
+  double get mps => _precise > 0 ? _precise : _good;
+
+  static double of(Iterable<MotionStep> steps) {
+    final t = TopSpeed();
+    steps.forEach(t.add);
+    return t.mps;
+  }
+}
 
 /// Cumulative distance for a whole track.
 List<double> cumulativeDistance(List<TrackPointLike> pts) =>

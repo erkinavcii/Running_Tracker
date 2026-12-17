@@ -311,7 +311,7 @@ class RunRepository {
     }
 
     final total = dist.last;
-    final maxSpeed = topSpeed(steps);
+    final maxSpeed = TopSpeed.of(steps);
     final moveMs = movingMs > 0 ? movingMs : moving.last;
 
     await (_db.update(_db.runs)..where((r) => r.id.equals(runId))).write(
@@ -323,7 +323,7 @@ class RunRepository {
         avgSpeedMps: Value(moveMs > 0 ? total / (moveMs / 1000) : 0),
         elevGainM: Value(ElevationGain.of([
           for (var i = 0; i < pts.length; i++)
-            if (MotionEstimator.isGood(like[i])) pts[i].altM,
+            if (MotionEstimator.isPrecise(like[i])) pts[i].altM,
         ])),
       ),
     );

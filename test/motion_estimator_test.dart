@@ -74,13 +74,20 @@ void main() {
     expect(cumulativeDistance(k.pts).last, lessThan(7));
   });
 
+  test('settling position at the start does not set the top speed', () {
+    final k = _Track()
+      ..go(6, real: 2.6, doppler: 1.2, acc: 9)
+      ..go(30, real: 1.5, doppler: 1.2);
+    expect(TopSpeed.of(trackMotion(k.pts)), closeTo(1.5, 0.05));
+    // Without any precise fix the good ones still give a value.
+    final city = _Track()..go(30, real: 3, doppler: 2.7, acc: 8);
+    expect(TopSpeed.of(trackMotion(city.pts)), closeTo(3, 0.05));
+  });
+
   test('a real sprint keeps its speed', () {
     final k = _Track()
       ..go(20, real: 1.5, doppler: 1.2)
       ..go(8, real: 6.5, doppler: 5.9);
-    final top = trackMotion(k.pts)
-        .where((s) => s.trusted)
-        .fold(0.0, (m, s) => math.max(m, s.speedMps));
-    expect(top, closeTo(6.5, 0.05));
+    expect(TopSpeed.of(trackMotion(k.pts)), closeTo(6.5, 0.05));
   });
 }

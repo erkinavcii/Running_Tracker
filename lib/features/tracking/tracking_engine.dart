@@ -162,7 +162,8 @@ class TrackingEngine {
   int _movingMs;
   int _lastTickMs = 0; // last time movingMs was advanced
   double _distanceM;
-  double _maxSpeedMps;
+  final double _resumedMaxMps;
+  final _top = TopSpeed();
   double _kcal;
   final ElevationGain _elev;
   EnginePoint? _last;
@@ -193,7 +194,7 @@ class TrackingEngine {
   }) : _segment = resumeSegment,
        _movingMs = resumeMovingMs,
        _distanceM = resumeDistanceM,
-       _maxSpeedMps = resumeMaxSpeedMps,
+       _resumedMaxMps = resumeMaxSpeedMps,
        _kcal = resumeKcal,
        _elev = ElevationGain(gainM: resumeElevGainM) {
     _lastTickMs = nowMs ?? 0;
@@ -335,10 +336,8 @@ class TrackingEngine {
     }
     final alt = p.altM;
     // Weak reception: altitude swings by tens of metres and speed spikes.
-    if (alt != null && MotionEstimator.isGood(p)) _elev.add(alt);
-    if (step.trusted) {
-      _maxSpeedMps = math.max(_maxSpeedMps, step.speedMps);
-    }
+    if (alt != null && MotionEstimator.isPrecise(p)) _elev.add(alt);
+    _top.add(step);
     _last = p;
     _pending.add(p);
     _window.add((tMs: p.tMs, speedMps: step.speedMps));
@@ -420,7 +419,7 @@ class TrackingEngine {
       currentSpeedMps:
           lost || _status != TrackingStatus.running ? 0 : current,
       avgSpeedMps: _movingMs > 0 ? _distanceM / (_movingMs / 1000) : 0,
-      maxSpeedMps: _maxSpeedMps,
+      maxSpeedMps: math.max(_resumedMaxMps, _top.mps),
       kcal: weightKg == null ? null : _kcal,
       elevGainM: _elev.gainM,
       gpsAccuracyM: _lastAccuracy,
