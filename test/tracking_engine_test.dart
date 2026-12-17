@@ -69,7 +69,31 @@ void main() {
         isFalse);
     expect(e.addFix(nowMs: 0, lat: 41, lon: 29, speedMps: 40, accuracyM: 4),
         isTrue);
-    expect(e.snapshot(0).maxSpeedMps, TrackingEngine.maxPlausibleSpeedMps);
+    expect(e.takePending().single.speedMps,
+        TrackingEngine.maxPlausibleSpeedMps);
+  });
+
+  test('weak reception sets neither top speed nor climb', () {
+    final e = TrackingEngine(runId: 1, startedAt: DateTime(2026));
+    void fix(int s, {required double acc, double v = 3, double alt = 50}) =>
+        e.addFix(
+          nowMs: s * 1000,
+          lat: 41 + 3 * s / 111195,
+          lon: 29,
+          speedMps: v,
+          accuracyM: acc,
+          speedAccMps: acc > 10 ? 2.7 : 0.3,
+          altM: alt,
+        );
+    for (var s = 0; s < 30; s++) {
+      fix(s, acc: 4);
+    }
+    for (var s = 30; s < 45; s++) {
+      fix(s, acc: 20, v: 9.6, alt: 95);
+    }
+    final snap = e.snapshot(45000);
+    expect(snap.maxSpeedMps, closeTo(3, 0.01));
+    expect(snap.elevGainM, 0);
   });
 
   test('GPS lost after 10 s without fixes', () {

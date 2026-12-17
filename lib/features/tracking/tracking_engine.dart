@@ -334,8 +334,11 @@ class TrackingEngine {
       }
     }
     final alt = p.altM;
-    if (alt != null) _elev.add(alt);
-    _maxSpeedMps = math.max(_maxSpeedMps, p.speedMps);
+    // Weak reception: altitude swings by tens of metres and speed spikes.
+    if (alt != null && MotionEstimator.isGood(p)) _elev.add(alt);
+    if (step.trusted) {
+      _maxSpeedMps = math.max(_maxSpeedMps, step.speedMps);
+    }
     _last = p;
     _pending.add(p);
     _window.add((tMs: p.tMs, speedMps: step.speedMps));

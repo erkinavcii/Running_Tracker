@@ -236,7 +236,8 @@ class RunRepository {
             speedAccMps: p.speedAccMps,
           ),
       ];
-      final dist = cumulativeDistance(like);
+      final steps = trackMotion(like);
+      final dist = accumulate(steps);
       // Moving-time axis: time only advances inside a segment.
       final moving = List<int>.filled(pts.length, 0);
       for (var i = 1; i < pts.length; i++) {
@@ -245,8 +246,7 @@ class RunRepository {
       }
 
       final total = dist.last;
-      final maxSpeed =
-          pts.fold(0.0, (m, p) => p.speedMps > m ? p.speedMps : m);
+      final maxSpeed = topSpeed(steps);
       final moveMs = movingMs > 0 ? movingMs : moving.last;
 
       await (_db.update(_db.runs)..where((r) => r.id.equals(runId))).write(
@@ -259,7 +259,10 @@ class RunRepository {
           maxSpeedMps: Value(maxSpeed),
           avgSpeedMps: Value(moveMs > 0 ? total / (moveMs / 1000) : 0),
           kcal: Value(kcal),
-          elevGainM: Value(ElevationGain.of(pts.map((p) => p.altM))),
+          elevGainM: Value(ElevationGain.of([
+            for (var i = 0; i < pts.length; i++)
+              if (MotionEstimator.isGood(like[i])) pts[i].altM,
+          ])),
         ),
       );
 
@@ -274,11 +277,12 @@ class RunRepository {
           kind: EffortKind.longest,
           valueM: Value(total),
         ),
-        BestEffortsCompanion.insert(
-          runId: runId,
-          kind: EffortKind.topSpeed,
-          valueMps: Value(maxSpeed),
-        ),
+        if (maxSpeed > 0)
+          BestEffortsCompanion.insert(
+            runId: runId,
+            kind: EffortKind.topSpeed,
+            valueMps: Value(maxSpeed),
+          ),
       ];
       for (final e in enduranceEffortTargets.entries) {
         final best = bestEffort(tMs: moving, distM: dist, targetM: e.value);

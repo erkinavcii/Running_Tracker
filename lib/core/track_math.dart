@@ -138,6 +138,13 @@ List<MotionStep> trackMotion(List<TrackPointLike> pts) {
   return [for (final p in pts) m.add(p)];
 }
 
+/// Highest speed in good reception; 0 if there was none. Already averaged
+/// over the estimator's window, so a single bad fix can't set it.
+double topSpeed(List<MotionStep> steps) => steps.fold(
+  0.0,
+  (m, s) => s.trusted ? math.max(m, s.speedMps) : m,
+);
+
 /// Cumulative distance for a whole track.
 List<double> cumulativeDistance(List<TrackPointLike> pts) =>
     accumulate(trackMotion(pts));
