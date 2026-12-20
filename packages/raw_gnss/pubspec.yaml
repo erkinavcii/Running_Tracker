@@ -1,5 +1,5 @@
 name: raw_gnss
-description: "Raw fixes from Android's hardware GPS provider (no Fused smoothing). Works in any Flutter engine, including background isolates."
+description: "Raw fixes from Android's hardware GPS provider (no Fused smoothing); Core Location at BestForNavigation on iOS. Works in any Flutter engine, including background isolates."
 version: 0.1.0
 publish_to: 'none'
 
@@ -16,4 +16,6 @@ flutter:
     platforms:
       android:
         package: com.example.raw_gnss
+        pluginClass: RawGnssPlugin
+      ios:
         pluginClass: RawGnssPlugin
