@@ -1,0 +1,3 @@
+/* iOS'un gösterdiği izin metinleri. en.lproj ile birlikte güncellenir. */
+"NSLocationWhenInUseUsageDescription" = "Sprint Tracker, sprint ve koşularda mesafe, hız ve tempoyu ölçmek için konumunu kullanır.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Sprint Tracker ekran kapalıyken de koşunu ölçmeye devam eder. Konum yalnızca koşu kaydedilirken kullanılır.";

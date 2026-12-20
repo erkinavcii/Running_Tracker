@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:raw_gnss/raw_gnss.dart';
@@ -171,6 +173,21 @@ class TrackingTaskHandler extends TaskHandler {
       var turkish = _turkish;
       if (turkish && await tts.isLanguageAvailable('tr-TR') != true) {
         turkish = false;
+      }
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        // Speak with the screen locked and over music: playback category,
+        // voice-prompt mode, other audio ducked (needs the "audio" background
+        // mode in Info.plist).
+        await tts.setSharedInstance(true);
+        await tts.setIosAudioCategory(
+          IosTextToSpeechAudioCategory.playback,
+          const [
+            IosTextToSpeechAudioCategoryOptions.duckOthers,
+            IosTextToSpeechAudioCategoryOptions
+                .interruptSpokenAudioAndMixWithOthers,
+          ],
+          IosTextToSpeechAudioMode.voicePrompt,
+        );
       }
       await tts.setLanguage(turkish ? 'tr-TR' : 'en-US');
       await tts.setSpeechRate(0.5);

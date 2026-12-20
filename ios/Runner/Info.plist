@@ -46,8 +46,21 @@
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>This app needs access to location to track your sprints and endurance runs accurately.</string>
+	<string>Sprint Tracker uses your location to measure distance, speed and pace during sprints and runs.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>This app needs access to location when in the background to track your runs even if the screen is off.</string>
+	<string>Sprint Tracker keeps measuring your run with the screen off. Location is only used while a run is recorded.</string>
+	<!-- location: keep tracking a run with the screen off (raw_gnss).
+	     audio: voice cues with the screen locked.
+	     fetch: flutter_foreground_task's refresh task. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>audio</string>
+		<string>fetch</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.pravera.flutter_foreground_task.refresh</string>
+	</array>
 </dict>
 </plist>

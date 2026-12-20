@@ -1,0 +1,3 @@
+/* Permission texts iOS shows. Keep in step with tr.lproj. */
+"NSLocationWhenInUseUsageDescription" = "Sprint Tracker uses your location to measure distance, speed and pace during sprints and runs.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Sprint Tracker keeps measuring your run with the screen off. Location is only used while a run is recorded.";
