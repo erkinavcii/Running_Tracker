@@ -1,0 +1,57 @@
+# Does the iOS app still compile? An unsigned release build on a macOS
+# runner, including the iOS side of packages/raw_gnss.
+#
+# Unsigned on purpose: signing needs the Apple Developer account.
+name: iOS build check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - 'packages/*/ios/**'
+      - 'packages/*/pubspec.yaml'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/ios-build.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    # Xcode 26 (iOS 26 SDK), which App Store uploads require.
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Build iOS (release, unsigned)
+        run: flutter build ios --release --no-codesign
+
+      - name: Background location is declared
+        run: |
+          /usr/libexec/PlistBuddy -c "Print :UIBackgroundModes" \
+            build/ios/iphoneos/Runner.app/Info.plist | grep -q location
+
+      - name: Keep the build log of a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-logs
+          path: |
+            ios/Podfile
+            ios/Podfile.lock
+            build/ios/**/*.log
+          if-no-files-found: ignore
