@@ -36,6 +36,9 @@ void deleteRunWithUndo(BuildContext context, WidgetRef ref, Run run) {
               : context.l10n.runDeleted,
         ),
         action: SnackBarAction(label: context.l10n.undo, onPressed: () {}),
+        // A bar with an action stays up forever by default, and the run is
+        // only deleted once the bar closes.
+        persist: false,
         duration: const Duration(seconds: 5),
       ))
       .closed

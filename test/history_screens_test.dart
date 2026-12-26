@@ -94,6 +94,27 @@ void main() {
     await _unmount(tester);
   });
 
+  testWidgets('the undo bar closes by itself and the run is really deleted',
+      (tester) async {
+    final (db, repo) = (await tester.runAsync(_seed))!;
+    addTearDown(() => tester.runAsync(db.close));
+    await _pumpApp(tester, db);
+
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('13.20 s'), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Sprint deleted'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('Sprint deleted'), findsNothing);
+    final runs = await tester.runAsync(() => repo.watchRuns().first);
+    expect(runs, hasLength(1));
+
+    await _unmount(tester);
+  });
+
   testWidgets('records screen shows best 100 m and top speed', (tester) async {
     final (db, _) = (await tester.runAsync(_seed))!;
     addTearDown(() => tester.runAsync(db.close));
