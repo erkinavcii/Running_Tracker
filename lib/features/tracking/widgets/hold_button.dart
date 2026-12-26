@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_theme.dart';
 
@@ -27,6 +28,8 @@ class _HoldButtonState extends State<HoldButton>
     duration: widget.duration,
   )..addStatusListener((s) {
     if (s == AnimationStatus.completed) {
+      // Felt without looking: the finger can lift now.
+      HapticFeedback.heavyImpact();
       widget.onComplete();
       _ctrl.reset();
     }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -89,6 +90,8 @@ class _LiveRunScreenState extends ConsumerState<LiveRunScreen> {
     }
 
     final started = await ctrl.start();
+    // The phone is on its way to a pocket: say "recording" to the hand too.
+    if (started) HapticFeedback.mediumImpact();
     if (!mounted) return;
     setState(() {
       _starting = false;
@@ -100,7 +103,7 @@ class _LiveRunScreenState extends ConsumerState<LiveRunScreen> {
     required String title,
     required String body,
     required String ok,
-    String cancel = 'Cancel',
+    String? cancel,
   }) {
     return showDialog<bool>(
       context: context,
@@ -111,7 +114,7 @@ class _LiveRunScreenState extends ConsumerState<LiveRunScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: Text(cancel),
+                child: Text(cancel ?? context.l10n.cancel),
               ),
               FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
@@ -412,7 +415,10 @@ class _LiveView extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: FilledButton.icon(
-                          onPressed: ctrl.resume,
+                          onPressed: () {
+                            HapticFeedback.lightImpact();
+                            ctrl.resume();
+                          },
                           icon: const Icon(Icons.play_arrow_rounded),
                           label: Text(context.l10n.resumeCaps),
                         ),
@@ -427,7 +433,10 @@ class _LiveView extends ConsumerWidget {
                     ],
                   )
                   : OutlinedButton.icon(
-                    onPressed: ctrl.pause,
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      ctrl.pause();
+                    },
                     icon: const Icon(Icons.pause_rounded),
                     label: Text(context.l10n.pauseCaps),
                   ),
