@@ -3,7 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/format.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/weeks.dart';
+import '../../../core/widgets/common.dart';
 import '../../../core/widgets/pictogram.dart';
+import '../../../data/database.dart';
+import '../../../data/run_repository.dart';
+import '../../history/screens/history_screen.dart';
+import '../../history/screens/run_detail_screen.dart';
 import '../../sprint/screens/sprint_active_screen.dart';
 import '../../tracking/screens/live_run_screen.dart';
 import '../../tracking/tracking_engine.dart';
@@ -22,6 +28,12 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = AppColors.of(context);
     final active = ref.watch(trackingProvider).snapshot;
+    final pending = ref.watch(pendingDeletesProvider);
+    final runs = [
+      for (final r in ref.watch(runsProvider).valueOrNull ?? const <Run>[])
+        if (!pending.contains(r.id)) r,
+    ];
+    final miles = ref.watch(profileProvider).valueOrNull?.useMiles ?? false;
 
     return Scaffold(
       body: SafeArea(
@@ -55,7 +67,12 @@ class HomeScreen extends ConsumerWidget {
               const SizedBox(height: 20),
               _ActiveRunBanner(snap: active, onTap: () => _openRun(context)),
             ],
-            const SizedBox(height: 36),
+            if (runs.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              _WeekCard(runs: runs, miles: miles),
+              const SizedBox(height: 28),
+            ] else
+              const SizedBox(height: 36),
             Text(
               context.l10n.chooseMode,
               style: TextStyle(
@@ -103,6 +120,91 @@ class HomeScreen extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// How far the user ran this week and their last run, before picking a mode.
+/// Shown once there is a run; the last run opens its own page.
+class _WeekCard extends StatelessWidget {
+  final List<Run> runs; // newest first
+  final bool miles;
+
+  const _WeekCard({required this.runs, required this.miles});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final week = weeklyTotals(
+      runs,
+      now: DateTime.now(),
+      startedAt: (Run r) => r.startedAt,
+      distanceM: (Run r) => r.distanceM,
+      weeks: 1,
+    ).single.$2;
+    final last = runs.first;
+    final lastValue = last.type == RunType.sprint
+        ? '${formatSprintTime(Duration(milliseconds: last.sprintTimeMs ?? last.elapsedMs))} s'
+        : formatDistance(last.distanceM, miles: miles);
+
+    Widget figure(String label, String value, String note) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SectionLabel(label),
+            const SizedBox(height: 6),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: c.ink,
+                  fontFeatures: tabularFigures,
+                ),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              note,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: c.muted),
+            ),
+          ],
+        );
+
+    final monday = weekStart(DateTime.now());
+    final runsThisWeek =
+        runs.where((r) => weekStart(r.startedAt) == monday).length;
+
+    return SurfaceCard(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => RunDetailScreen(runId: last.id)),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+      child: Row(
+        children: [
+          Expanded(
+            child: figure(
+              context.l10n.thisWeek,
+              formatDistance(week, miles: miles),
+              context.l10n.runsCount(runsThisWeek),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: figure(
+              context.l10n.lastRun,
+              lastValue,
+              formatRunDate(last.startedAt),
+            ),
+          ),
+          Icon(Icons.chevron_right_rounded, color: c.ink),
+        ],
       ),
     );
   }

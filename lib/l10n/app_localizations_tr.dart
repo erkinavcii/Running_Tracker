@@ -172,6 +172,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get lastWeek => 'Geçen hafta';
 
   @override
+  String get lastRun => 'Son koşu';
+
+  @override
   String topSpeedShort(String speed) {
     return 'maks. $speed';
   }

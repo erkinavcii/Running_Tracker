@@ -52,6 +52,7 @@
   "runsCount": "{count} koşu",
   "thisWeek": "Bu hafta",
   "lastWeek": "Geçen hafta",
+  "lastRun": "Son koşu",
   "topSpeedShort": "maks. {speed}",
   "prBadge": "PR",
   "noRecordsTitle": "Henüz rekor yok",

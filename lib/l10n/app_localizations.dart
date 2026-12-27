@@ -407,6 +407,12 @@ abstract class AppLocalizations {
   /// **'Last week'**
   String get lastWeek;
 
+  /// No description provided for @lastRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Last run'**
+  String get lastRun;
+
   /// No description provided for @topSpeedShort.
   ///
   /// In en, this message translates to:

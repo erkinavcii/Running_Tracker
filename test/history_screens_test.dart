@@ -72,6 +72,23 @@ void main() {
     await _unmount(tester);
   });
 
+  testWidgets('the start tab shows this week and opens the last run',
+      (tester) async {
+    final (db, _) = (await tester.runAsync(_seed))!;
+    addTearDown(() => tester.runAsync(db.close));
+    await _pumpApp(tester, db);
+
+    expect(find.text('THIS WEEK'), findsOneWidget);
+    expect(find.text('LAST RUN'), findsOneWidget);
+    expect(find.text('Sprint'), findsOneWidget); // the modes are still there
+
+    await tester.tap(find.text('12.48 s'));
+    await tester.pumpAndSettle();
+    expect(find.text('SPEED EVERY 10 M'), findsOneWidget);
+
+    await _unmount(tester);
+  });
+
   testWidgets('swipe to delete can be undone', (tester) async {
     final (db, repo) = (await tester.runAsync(_seed))!;
     addTearDown(() => tester.runAsync(db.close));

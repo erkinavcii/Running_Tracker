@@ -180,6 +180,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lastWeek => 'Last week';
 
   @override
+  String get lastRun => 'Last run';
+
+  @override
   String topSpeedShort(String speed) {
     return 'top $speed';
   }

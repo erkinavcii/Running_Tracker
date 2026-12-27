@@ -73,6 +73,7 @@
   },
   "thisWeek": "This week",
   "lastWeek": "Last week",
+  "lastRun": "Last run",
   "topSpeedShort": "top {speed}",
   "@topSpeedShort": {
     "placeholders": {
