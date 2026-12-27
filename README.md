@@ -159,8 +159,9 @@ After changing plugin versions, a `flutter clean` may be needed before the next 
 - [x] Endurance mode: auto-pause, voice cues, elevation, calories
 - [x] OpenStreetMap routes coloured by speed, chart/map sync
 - [x] GPX export, English/Turkish UI
-- [ ] Before the Play release: add the `INTERNET` permission to the main manifest and replace the
-      `com.example.sprint_tracker` package name (see `known_issues.md`, issues #2 and #3)
+- [x] Permanent application id (`com.arkintech.sprinttracker`) and the `INTERNET` permission in
+      release builds (see `known_issues.md`, issues #2 and #3)
+- [ ] Before the Play release: a release signing key (release builds still use the debug key)
 - [ ] Field-validate against timing gates and tune filter noise
 - [ ] Heart-rate strap (BLE) for better calorie estimates
 - [ ] Interval workouts and training plans

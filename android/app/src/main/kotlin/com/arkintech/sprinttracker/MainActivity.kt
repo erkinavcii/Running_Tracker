@@ -1,4 +1,4 @@
-package com.example.sprint_tracker
+package com.arkintech.sprinttracker
 
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity

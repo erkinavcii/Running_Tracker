@@ -13,7 +13,7 @@ import '../../core/l10n.dart';
 /// visible attribution. Tests turn tiles off (no network there).
 bool mapTilesEnabled = true;
 const _tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const _userAgentPackage = 'com.example.sprint_tracker';
+const _userAgentPackage = 'com.arkintech.sprinttracker';
 
 List<TrackPointLike> trackLike(List<TrackPoint> pts) => [
   for (final p in pts)

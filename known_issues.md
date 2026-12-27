@@ -97,39 +97,52 @@ seq=298 t=298529ms (298.53s) spd=0.770m/s (2.77km/h) acc=4.00m seg=0
 ## Issue #2: Release Sürümünde `INTERNET` İzni Yok (Harita Yüklenmeyebilir)
 
 - **Tarih:** 2026-12-16
-- **Etkilenen Sürüm:** `1.0.1+2`
-- **Durum:** Açık — yayından önce düzeltilecek
+- **Etkilenen Sürüm:** `1.0.1+2`, `1.0.2+3`
+- **Durum:** Düzeltildi (2026-12-27). Release derlemesiyle cihazda deneme henüz yapılmadı.
 
 `android.permission.INTERNET` yalnızca `android/app/src/debug/AndroidManifest.xml` ve
-`android/app/src/profile/AndroidManifest.xml` içinde var; `android/app/src/main/AndroidManifest.xml`
-içinde yok. Debug ve profile derlemelerinde harita çalışır, ama release derlemesinde
-`flutter_map` OpenStreetMap karolarını (`tile.openstreetmap.org`) indiremez ve rota haritası boş
-kalabilir. Ölçüm (GPS, sprint, koşu) internetsiz çalıştığı için başka bir şey etkilenmez.
+`android/app/src/profile/AndroidManifest.xml` içinde vardı; release derlemesinde `flutter_map`
+OpenStreetMap karolarını (`tile.openstreetmap.org`) indiremez ve rota haritası boş kalırdı. İzin
+`android/app/src/main/AndroidManifest.xml`'e eklendi, `test/app_identity_test.dart` yerinde olduğunu
+kontrol ediyor.
 
-**Yapılacak:** `main/AndroidManifest.xml`'e `<uses-permission android:name="android.permission.INTERNET"/>`
-eklemek ve release APK/AAB ile haritayı cihazda denemek.
+**Kalan:** `flutter run --release` ile kurup bir koşunun haritasına bakmak.
 
 Gizlilik metni (project-configs `SprintTracker/privacy.html`, Bölüm 6) `INTERNET` iznini harita
 için zaten listeliyor.
 
 ---
 
-## Issue #3: Paket Adı Hâlâ `com.example.sprint_tracker`
+## Issue #3: Paket Adı `com.example.sprint_tracker` İdi
 
 - **Tarih:** 2026-12-16
-- **Etkilenen Sürüm:** `1.0.1+2`
-- **Durum:** Açık — yayından önce düzeltilecek
+- **Etkilenen Sürüm:** `1.0.1+2`, `1.0.2+3`
+- **Durum:** Düzeltildi (2026-12-27): `com.arkintech.sprinttracker`. Cihazda deneme henüz yapılmadı.
 
-`android/app/build.gradle.kts` içinde `namespace` ve `applicationId` `com.example.sprint_tracker`.
-Google Play `com.example` ile başlayan paket adlarını kabul etmez. Aynı ad
-`lib/features/map/route_map.dart` içindeki `_userAgentPackage` olarak OpenStreetMap karo
-isteklerinde de gönderiliyor; OpenStreetMap'in karo kullanım kuralları uygulamayı tanıtan
-gerçek bir User-Agent istiyor.
+Google Play `com.example` ile başlayan paket adlarını kabul etmiyor. Kimlik Android'de
+(`namespace`, `applicationId`, Kotlin paketi), iOS'ta (`PRODUCT_BUNDLE_IDENTIFIER`), masaüstü
+projelerinde ve OpenStreetMap'e giden kullanıcı aracısında (`_userAgentPackage`,
+`lib/features/map/route_map.dart`) birlikte değişti. **Play'e ya da App Store'a ilk yüklemeden sonra
+bir daha değiştirilemez.** O zamana kadar başka bir ad seçilirse `test/app_identity_test.dart`
+unutulan yeri gösterir.
 
-**Yapılacak:** kalıcı bir paket adı seçmek, `namespace`, `applicationId`, Kotlin paket klasörü
-(`MainActivity`) ve `_userAgentPackage`'ı birlikte değiştirmek. Paket adı değişince cihazdaki eski
-kurulum ayrı bir uygulama sayılır; eski koşular yeni pakete taşınmaz. Play'e ilk yüklemeden sonra
-paket adı bir daha değiştirilemez.
+**Telefonda:** yeni sürüm eskisinin yanına ayrı bir uygulama olarak kurulur ve boş başlar. Bütün
+koşular yalnızca telefondaki `app_flutter/sprint_tracker.sqlite` içinde; eski uygulama silinirse
+onlar da gider. GPX dışa aktarma koşu başına bir kopya verir, geri yükleme yok.
+
+Eski koşuları taşımak için (iki uygulama da `flutter run` ile, yani debug olarak kurulmuşsa çalışır;
+**cihazda denenmedi**, önce eski uygulamayı silme):
+
+```
+adb shell am force-stop com.example.sprint_tracker
+adb shell am force-stop com.arkintech.sprinttracker
+adb shell "run-as com.arkintech.sprinttracker sh -c 'mkdir -p app_flutter; rm -f app_flutter/sprint_tracker.sqlite*'"
+adb shell "run-as com.example.sprint_tracker cat app_flutter/sprint_tracker.sqlite | run-as com.arkintech.sprinttracker sh -c 'cat > app_flutter/sprint_tracker.sqlite'"
+adb shell "run-as com.example.sprint_tracker cat app_flutter/sprint_tracker.sqlite-wal | run-as com.arkintech.sprinttracker sh -c 'cat > app_flutter/sprint_tracker.sqlite-wal'"
+```
+
+Üçüncü satır yeni uygulamanın kendi veritabanını siler; yeni uygulamada koşu kaydettiysen önce
+taşı. Son satır "No such file" derse sorun değil, bekleyen kayıt yok demektir.
 
 ---
 
